@@ -1,0 +1,4 @@
+interface:
+  display_name: "桌面伙伴 · 分层骨骼制作"
+  short_description: "把分层立绘、专属房间和台词制成可导入的桌面伙伴角色包与离线播放器"
+  default_prompt: "用 $layered-pet-rig 将我的角色原画制作成可互动的分层骨骼桌宠，配置专属台词和房间，检查动作，交付可导入的 ZIP 和离线播放器。"

@@ -1,0 +1,1005 @@
+{
+  "name": "white-dragon",
+  "version": "2.4.0",
+  "canvas": [
+    1122,
+    1402
+  ],
+  "face": {
+    "headPivot": [
+      521,
+      515
+    ],
+    "neckPivot": [
+      528,
+      565
+    ],
+    "eyeLCenter": [
+      578,
+      396
+    ],
+    "eyeRCenter": [
+      438,
+      429
+    ],
+    "mouthCenter": [
+      517,
+      475
+    ]
+  },
+  "bones": {
+    "hips": [
+      null,
+      523,
+      958
+    ],
+    "chest": [
+      "hips",
+      524,
+      878
+    ],
+    "neck": [
+      "chest",
+      528,
+      565
+    ],
+    "head": [
+      "neck",
+      521,
+      515
+    ],
+    "curl": [
+      "head",
+      489,
+      133
+    ],
+    "gaze": [
+      "head",
+      510,
+      410
+    ],
+    "jaw": [
+      "head",
+      517,
+      475
+    ],
+    "tail1": [
+      "hips",
+      660,
+      954
+    ],
+    "tail2": [
+      "tail1",
+      810,
+      946
+    ],
+    "tail3": [
+      "tail2",
+      911,
+      828
+    ],
+    "charm": [
+      "hips",
+      655,
+      962
+    ],
+    "wingR": [
+      "chest",
+      398,
+      627
+    ],
+    "fanR": [
+      "wingR",
+      324,
+      584
+    ],
+    "shoulderR": [
+      "chest",
+      414,
+      623
+    ],
+    "elbowR": [
+      "shoulderR",
+      343,
+      780
+    ],
+    "wristR": [
+      "elbowR",
+      318,
+      885
+    ],
+    "thighR": [
+      "hips",
+      446,
+      984
+    ],
+    "kneeR": [
+      "thighR",
+      444,
+      1093
+    ],
+    "shoeR": [
+      "kneeR",
+      439,
+      1204
+    ],
+    "cordR": [
+      "chest",
+      481,
+      580
+    ],
+    "beadR": [
+      "cordR",
+      467,
+      688
+    ],
+    "eyeR": [
+      "head",
+      438,
+      429
+    ],
+    "wingL": [
+      "chest",
+      678,
+      627
+    ],
+    "fanL": [
+      "wingL",
+      762,
+      584
+    ],
+    "shoulderL": [
+      "chest",
+      665,
+      623
+    ],
+    "elbowL": [
+      "shoulderL",
+      713,
+      780
+    ],
+    "wristL": [
+      "elbowL",
+      723,
+      885
+    ],
+    "thighL": [
+      "hips",
+      602,
+      984
+    ],
+    "kneeL": [
+      "thighL",
+      622,
+      1093
+    ],
+    "shoeL": [
+      "kneeL",
+      641,
+      1204
+    ],
+    "cordL": [
+      "chest",
+      571,
+      580
+    ],
+    "beadL": [
+      "cordL",
+      564,
+      688
+    ],
+    "eyeL": [
+      "head",
+      578,
+      396
+    ]
+  },
+  "layers": [
+    {
+      "id": "tail_root",
+      "name": "龙尾 · 背后的延长段",
+      "src": "parts/tail_root.png",
+      "at": [
+        592,
+        778
+      ],
+      "group": "body",
+      "grid": [
+        16,
+        12
+      ],
+      "bone": "tail1",
+      "blend": {
+        "axis": [
+          1,
+          -0.48
+        ],
+        "joints": [
+          [
+            "tail2",
+            247,
+            436
+          ],
+          [
+            "tail3",
+            416,
+            570
+          ]
+        ]
+      }
+    },
+    {
+      "id": "tail",
+      "name": "龙尾 · 鳞片与尾尖",
+      "src": "parts/tail.png",
+      "at": [
+        684,
+        650
+      ],
+      "group": "body",
+      "grid": [
+        23,
+        22
+      ],
+      "bone": "tail1",
+      "blend": {
+        "axis": [
+          1,
+          -0.48
+        ],
+        "joints": [
+          [
+            "tail2",
+            247,
+            436
+          ],
+          [
+            "tail3",
+            416,
+            570
+          ]
+        ]
+      }
+    },
+    {
+      "id": "wing_R",
+      "name": "右翼 · 翼膜",
+      "src": "parts/wing_R.png",
+      "at": [
+        193,
+        544
+      ],
+      "group": "body",
+      "grid": [
+        16,
+        12
+      ],
+      "bone": "wingR",
+      "blend": {
+        "axis": [
+          -1,
+          0
+        ],
+        "joints": [
+          [
+            "fanR",
+            -382,
+            -259
+          ]
+        ]
+      }
+    },
+    {
+      "id": "shoe_R_lining",
+      "name": "右鞋 · 鞋口内衬",
+      "src": "parts/shoe_R_lining.png",
+      "at": [
+        383,
+        1162
+      ],
+      "group": "body",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "shoeR"
+    },
+    {
+      "id": "leg_R_upper",
+      "name": "右腿 · 大腿",
+      "src": "parts/leg_R_upper.png",
+      "at": [
+        394,
+        957
+      ],
+      "group": "body",
+      "grid": [
+        9,
+        12
+      ],
+      "bone": "thighR",
+      "blend": {
+        "axis": [
+          0,
+          1
+        ],
+        "joints": [
+          [
+            "kneeR",
+            1065,
+            1112
+          ]
+        ]
+      }
+    },
+    {
+      "id": "leg_R_sock",
+      "name": "右腿 · 膝盖与袜子",
+      "src": "parts/leg_R_sock.png",
+      "at": [
+        397,
+        1074
+      ],
+      "group": "body",
+      "grid": [
+        9,
+        12
+      ],
+      "bone": "kneeR",
+      "blend": {
+        "axis": [
+          0,
+          -1
+        ],
+        "joints": [
+          [
+            "thighR",
+            -1112,
+            -1065
+          ]
+        ]
+      }
+    },
+    {
+      "id": "shoe_R",
+      "name": "右鞋 · 鞋舌与鞋底",
+      "src": "parts/shoe_R.png",
+      "at": [
+        290,
+        1159
+      ],
+      "group": "body",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "shoeR"
+    },
+    {
+      "id": "wing_L",
+      "name": "左翼 · 翼膜",
+      "src": "parts/wing_L.png",
+      "at": [
+        644,
+        538
+      ],
+      "group": "body",
+      "grid": [
+        16,
+        12
+      ],
+      "bone": "wingL",
+      "blend": {
+        "axis": [
+          1,
+          0
+        ],
+        "joints": [
+          [
+            "fanL",
+            705,
+            834
+          ]
+        ]
+      }
+    },
+    {
+      "id": "shoe_L_lining",
+      "name": "左鞋 · 鞋口内衬",
+      "src": "parts/shoe_L_lining.png",
+      "at": [
+        585,
+        1162
+      ],
+      "group": "body",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "shoeL",
+      "opacity": 0
+    },
+    {
+      "id": "leg_L_upper",
+      "name": "左腿 · 大腿",
+      "src": "parts/leg_L_upper.png",
+      "at": [
+        548,
+        961
+      ],
+      "group": "body",
+      "grid": [
+        9,
+        12
+      ],
+      "bone": "thighL",
+      "blend": {
+        "axis": [
+          0,
+          1
+        ],
+        "joints": [
+          [
+            "kneeL",
+            1065,
+            1112
+          ]
+        ]
+      }
+    },
+    {
+      "id": "leg_L_sock",
+      "name": "左腿 · 膝盖与袜子",
+      "src": "parts/leg_L_sock.png",
+      "at": [
+        572,
+        1068
+      ],
+      "group": "body",
+      "grid": [
+        9,
+        12
+      ],
+      "bone": "kneeL",
+      "blend": {
+        "axis": [
+          0,
+          -1
+        ],
+        "joints": [
+          [
+            "thighL",
+            -1112,
+            -1065
+          ]
+        ]
+      }
+    },
+    {
+      "id": "shoe_L",
+      "name": "左鞋 · 鞋舌与鞋底",
+      "src": "parts/shoe_L.png",
+      "at": [
+        573,
+        1158
+      ],
+      "group": "body",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "shoeL"
+    },
+    {
+      "id": "shoe_L_stride",
+      "name": "左鞋 · 向前迈步",
+      "src": "parts/shoe_L_stride.png",
+      "at": [
+        492,
+        1159
+      ],
+      "group": "body",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "shoeL",
+      "opacity": 0
+    },
+    {
+      "id": "shorts",
+      "name": "短裤 · 腰带",
+      "src": "parts/shorts.png",
+      "at": [
+        346,
+        861
+      ],
+      "group": "body",
+      "grid": [
+        14,
+        10
+      ],
+      "bone": "hips"
+    },
+    {
+      "id": "pendant",
+      "name": "紫晶挂件",
+      "src": "parts/pendant.png",
+      "at": [
+        635,
+        947
+      ],
+      "group": "accessory",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "charm"
+    },
+    {
+      "id": "arm_R_sleeve",
+      "name": "右袖 · 肩肘连续蒙皮",
+      "src": "parts/arm_R_sleeve.png",
+      "at": [
+        263,
+        581
+      ],
+      "group": "body",
+      "grid": [
+        16,
+        25
+      ],
+      "bone": "shoulderR",
+      "blend": {
+        "axis": [
+          -0.3,
+          1
+        ],
+        "joints": [
+          [
+            "elbowR",
+            615,
+            734
+          ]
+        ]
+      }
+    },
+    {
+      "id": "hand_R",
+      "name": "右手 · 放松",
+      "src": "parts/hand_R.png",
+      "at": [
+        276,
+        859
+      ],
+      "group": "body",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "wristR"
+    },
+    {
+      "id": "hand_R_keys",
+      "name": "右手 · 按键",
+      "src": "parts/hand_R_keys.png",
+      "at": [
+        268,
+        868
+      ],
+      "group": "body",
+      "grid": [
+        24,
+        18
+      ],
+      "bone": "wristR",
+      "opacity": 0
+    },
+    {
+      "id": "cuff_R",
+      "name": "右袖口 · 罗纹",
+      "src": "parts/cuff_R.png",
+      "at": [
+        273,
+        839
+      ],
+      "group": "body",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "elbowR"
+    },
+    {
+      "id": "arm_L_sleeve",
+      "name": "左袖 · 肩肘连续蒙皮",
+      "src": "parts/arm_L_sleeve.png",
+      "at": [
+        619,
+        586
+      ],
+      "group": "body",
+      "grid": [
+        16,
+        25
+      ],
+      "bone": "shoulderL",
+      "blend": {
+        "axis": [
+          0.25,
+          1
+        ],
+        "joints": [
+          [
+            "elbowL",
+            892,
+            1034
+          ]
+        ]
+      }
+    },
+    {
+      "id": "hand_L",
+      "name": "左手 · 放松",
+      "src": "parts/hand_L.png",
+      "at": [
+        682,
+        866
+      ],
+      "group": "body",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "wristL"
+    },
+    {
+      "id": "hand_L_keys",
+      "name": "左手 · 按键",
+      "src": "parts/hand_L_keys.png",
+      "at": [
+        674,
+        868
+      ],
+      "group": "body",
+      "grid": [
+        24,
+        18
+      ],
+      "bone": "wristL",
+      "opacity": 0
+    },
+    {
+      "id": "cuff_L",
+      "name": "左袖口 · 罗纹",
+      "src": "parts/cuff_L.png",
+      "at": [
+        662,
+        839
+      ],
+      "group": "body",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "elbowL"
+    },
+    {
+      "id": "hoodie",
+      "name": "帽衫 · 刺绣与背带",
+      "src": "parts/hoodie.png",
+      "at": [
+        364,
+        546
+      ],
+      "group": "body",
+      "grid": [
+        17,
+        20
+      ],
+      "bone": "chest",
+      "blend": {
+        "axis": [
+          0,
+          1
+        ],
+        "joints": [
+          [
+            "hips",
+            736,
+            907
+          ]
+        ]
+      }
+    },
+    {
+      "id": "neck",
+      "name": "颈部 · 帽衫内衬",
+      "src": "parts/neck.png",
+      "at": [
+        426,
+        460
+      ],
+      "group": "body",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "neck"
+    },
+    {
+      "id": "head_hood",
+      "name": "龙帽 · 头发与脸",
+      "src": "parts/head_hood.png",
+      "at": [
+        235,
+        45
+      ],
+      "group": "head",
+      "grid": [
+        24,
+        26
+      ],
+      "bone": "head"
+    },
+    {
+      "id": "hair_curl",
+      "name": "呆毛 · 发梢",
+      "src": "parts/hair_curl.png",
+      "at": [
+        339,
+        19
+      ],
+      "group": "hair",
+      "grid": [
+        14,
+        14
+      ],
+      "bone": "curl",
+      "blend": {
+        "axis": [
+          0,
+          1
+        ],
+        "joints": [
+          [
+            "head",
+            91,
+            148
+          ]
+        ]
+      }
+    },
+    {
+      "id": "eye_R_white",
+      "name": "右眼 · 眼白与遮罩",
+      "src": "parts/eye_R_white.png",
+      "at": [
+        392,
+        401
+      ],
+      "group": "face",
+      "grid": [
+        15,
+        10
+      ],
+      "bone": "eyeR"
+    },
+    {
+      "id": "eye_R_iris",
+      "name": "右眼 · 虹膜和高光",
+      "src": "parts/eye_R_iris.png",
+      "at": [
+        415,
+        398
+      ],
+      "group": "face",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "gaze",
+      "clipBy": "eye_R_white"
+    },
+    {
+      "id": "eye_R_lash",
+      "name": "右眼 · 睫毛和上眼睑",
+      "src": "parts/eye_R_lash.png",
+      "at": [
+        381,
+        396
+      ],
+      "group": "face",
+      "grid": [
+        14,
+        9
+      ],
+      "bone": "eyeR"
+    },
+    {
+      "id": "eye_R_closed",
+      "name": "右眼 · 弯弯笑眼",
+      "src": "parts/eye_R_closed.png",
+      "at": [
+        386,
+        431
+      ],
+      "group": "face",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "eyeR",
+      "opacity": 0
+    },
+    {
+      "id": "eye_L_white",
+      "name": "左眼 · 眼白与遮罩",
+      "src": "parts/eye_L_white.png",
+      "at": [
+        537,
+        369
+      ],
+      "group": "face",
+      "grid": [
+        15,
+        10
+      ],
+      "bone": "eyeL"
+    },
+    {
+      "id": "eye_L_iris",
+      "name": "左眼 · 虹膜和高光",
+      "src": "parts/eye_L_iris.png",
+      "at": [
+        546,
+        363
+      ],
+      "group": "face",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "gaze",
+      "clipBy": "eye_L_white"
+    },
+    {
+      "id": "eye_L_lash",
+      "name": "左眼 · 睫毛和上眼睑",
+      "src": "parts/eye_L_lash.png",
+      "at": [
+        527,
+        352
+      ],
+      "group": "face",
+      "grid": [
+        14,
+        9
+      ],
+      "bone": "eyeL"
+    },
+    {
+      "id": "eye_L_closed",
+      "name": "左眼 · 弯弯笑眼",
+      "src": "parts/eye_L_closed.png",
+      "at": [
+        539,
+        383
+      ],
+      "group": "face",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "eyeL",
+      "opacity": 0
+    },
+    {
+      "id": "mouth_line",
+      "name": "嘴 · 浅笑",
+      "src": "parts/mouth_line.png",
+      "at": [
+        482,
+        455
+      ],
+      "group": "face",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "jaw"
+    },
+    {
+      "id": "mouth_happy",
+      "name": "嘴 · 露出小虎牙",
+      "src": "parts/mouth_happy.png",
+      "at": [
+        482,
+        455
+      ],
+      "group": "face",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "jaw",
+      "opacity": 0
+    },
+    {
+      "id": "lace_R",
+      "name": "右抽绳 · 垂带",
+      "src": "parts/lace_R.png",
+      "at": [
+        454,
+        565
+      ],
+      "group": "accessory",
+      "grid": [
+        6,
+        14
+      ],
+      "bone": "cordR"
+    },
+    {
+      "id": "bead_R",
+      "name": "右抽绳 · 珠坠",
+      "src": "parts/bead_R.png",
+      "at": [
+        438,
+        661
+      ],
+      "group": "accessory",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "beadR"
+    },
+    {
+      "id": "lace_L",
+      "name": "左抽绳 · 垂带",
+      "src": "parts/lace_L.png",
+      "at": [
+        550,
+        564
+      ],
+      "group": "accessory",
+      "grid": [
+        6,
+        14
+      ],
+      "bone": "cordL"
+    },
+    {
+      "id": "bead_L",
+      "name": "左抽绳 · 珠坠",
+      "src": "parts/bead_L.png",
+      "at": [
+        535,
+        660
+      ],
+      "group": "accessory",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "beadL"
+    },
+    {
+      "id": "hand_open",
+      "name": "右手 · 展掌",
+      "src": "parts/hand_open.png",
+      "at": [
+        235,
+        870
+      ],
+      "group": "body",
+      "grid": [
+        8,
+        8
+      ],
+      "bone": "wristR",
+      "opacity": 0
+    }
+  ]
+}

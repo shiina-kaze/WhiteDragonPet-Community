@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""WhiteDragonPet character workspace, packer and offline preview. Python 3.10+."""
+import argparse, base64, json, math, re, tempfile, zipfile
+from pathlib import Path
+from bind import read, write, verify, build, layers_from, png_size
+
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
+SPEC = read(ASSETS / "dragon.json")
+PARTS = {"parts/" + item["id"] + ".png" for item in SPEC["layers"]}
+FILES = PARTS | {"manifest.json", "rig.json", "skeleton.json", "avatar.png", "room.png", "props.png"}
+EVENTS = set("head horn cheek hand wing tail charm body shoe repeat landing work music third meet reply walk run fly idle wave sleep park quiet remember finish review song idea picture time".split())
+MB = 1024 * 1024
+
+def valid_card(card):
+    verify(isinstance(card,dict) and set(card) == {"id","name","author","platform","rigProfile","version","identity","greeting","lines","schema"}
+           and card["schema"] == 1, "manifest.json 字段或格式不匹配")
+    for key, limit in {"name":24,"author":48,"platform":24,"identity":600,"greeting":160}.items():
+        text = card[key]
+        verify(isinstance(text,str) and text.strip() and len(text)<=limit and text.isprintable(), "请检查 "+key)
+    verify(re.fullmatch("[a-z][a-z0-9-]{2,39}", card["id"]), "id 使用 3 至 40 个小写英文字母、数字和短横线")
+    verify(re.fullmatch(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}", card["version"]), "version 使用 1.0.0 形式")
+    verify(card["rigProfile"] in ("dragon","gemini","deepseek"), "未知动作模板")
+    verify(set(card["lines"]) == EVENTS, "台词字段不匹配 "+repr(EVENTS ^ set(card["lines"])))
+    for event, lines in card["lines"].items():
+        verify(isinstance(lines,list) and 1<=len(lines)<=12 and all(isinstance(s,str) and s.strip() and s.isprintable() and len(s)<=120 for s in lines), "请检查台词 "+event)
+    for key, variable in [("time","{time}"),("meet","{name}")]:
+        verify(all(variable in s for s in card["lines"][key]), key+" 需要 "+variable)
+
+def artwork(path, size=None):
+    verify(not path.is_symlink() and path.is_file() and path.stat().st_size<=8*MB, "图片无效或过大 "+str(path))
+    w,h = png_size(path)
+    verify(0<w<=2048 and 0<h<=2048 and (size is None or (w,h)==size), "请核对 PNG 尺寸 "+str(path))
+    return w*h
+
+def validate(folder):
+    card = read(folder/"manifest.json")
+    valid_card(card)
+    for f in FILES:
+        p=folder/f
+        verify(p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(folder.resolve()), "缺失或引用外部文件 "+f)
+    rig = read(folder/"rig.json")
+    verify({p["id"] for p in rig["parts"]}=={x["id"] for x in SPEC["layers"]} and all(p["zIndex"]==i for i,p in enumerate(rig["parts"])), "图层顺序不符")
+    verify(len(rig["parts"])==len(PARTS) and all(p["src"]=="parts/"+p["id"]+".png" and p["src"] in PARTS for p in rig["parts"]), "图层名和文件名应与模板对应")
+    spec=layers_from(folder)
+    verify(spec["canvas"] == [1122,1402] and len(spec["layers"])==len(PARTS), "画布或图层数不匹配")
+    verify({k:v[0] for k,v in spec["bones"].items()}=={k:v[0] for k,v in SPEC["bones"].items()}, "请保留动作模板骨骼拓扑")
+    verify(sum(artwork(folder/f) for f in PARTS)<=12_000_000, "裁图面积过大")
+    artwork(folder/"avatar.png",(1122,1402))
+    for file in ("room.png","props.png"): artwork(folder/file,(1254,1254))
+    for k,(_,x,y) in spec["bones"].items():
+        verify(0<=x<=1122 and 0<=y<=1402,"骨骼越界 "+k)
+        if k.startswith(("elbow","wrist","knee","shoe")):
+            verify(math.dist([x,y],spec["bones"][spec["bones"][k][0]][1:])>=5, "关节重合 "+k)
+    for layer in spec["layers"]:
+        verify(max(layer["grid"])<=48,"网格过密 "+layer["id"])
+        verify(all(isinstance(x,int) for x in layer["at"]) and 0<=layer.get("opacity",1)<=1,"裁图须为整数坐标，透明度范围为 0 至 1")
+        if "blend" in layer: verify(1<=len(layer["blend"]["joints"])<=33, "混合关节数不符")
+    for xy in spec["face"].values(): verify(0<=xy[0]<=1122 and 0<=xy[1]<=1402, "脸部坐标超出画布")
+    build(spec,folder)
+    verify(sum((folder/f).stat().st_size for f in FILES)<=32*MB, "文件总量超过 32 MiB")
+    return card
+
+def unpack(file, folder):
+    verify(file.stat().st_size<=32*MB,"ZIP 超过 32 MiB")
+    with zipfile.ZipFile(file) as z:
+        entries=z.infolist()
+        verify(len(entries)==len(FILES) and set(z.namelist())==FILES, "只接受由制作工具导出的完整角色 ZIP")
+        verify(sum(f.file_size for f in entries)<=32*MB,"展开后超限")
+        for f in entries:
+            verify((f.external_attr >> 16) & 0o170000 in (0,0o100000) and f.file_size <= (8*MB if f.filename.endswith(".png") else 256*1024), "只接受普通图片和配置文件")
+            dest=folder/f.filename
+            dest.parent.mkdir(exist_ok=True,parents=True)
+            dest.write_bytes(z.read(f))
+    return validate(folder)
+
+def export(folder, out):
+    card=validate(folder)
+    with zipfile.ZipFile(out,"x",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+        for f in sorted(FILES):
+            info=zipfile.ZipInfo(f)
+            info.compress_type=zipfile.ZIP_DEFLATED
+            info.external_attr=0o100644<<16
+            z.writestr(info,(folder/f).read_bytes())
+    with tempfile.TemporaryDirectory() as temp: unpack(out,Path(temp))
+    print(card["name"],"→",out)
+
+def materialize(root, dest, card, recipe):
+    valid_card(card)
+    recipe.update(name=card["rigProfile"],version=card["version"])
+    build(recipe,root,dest)
+    write(dest/"manifest.json",card)
+    for f in ("avatar.png","room.png","props.png"):
+        path=root/f
+        verify(not path.is_symlink() and path.resolve().is_relative_to(root.resolve()),"不能使用外部链接")
+        (dest/f).write_bytes(path.read_bytes())
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    sub=parser.add_subparsers(dest="action",required=True)
+    new=sub.add_parser("init",help="从示例或导出的角色包建立独立工程")
+    new.add_argument("folder",type=Path)
+    new.add_argument("--template",type=Path,default=ASSETS/"starter.zip")
+    for arg in ["id","name","author"]: new.add_argument("--"+arg,required=True)
+    pack=sub.add_parser("pack",help="按配方重建、检查并打包")
+    pack.add_argument("folder",type=Path)
+    pack.add_argument("zip",type=Path)
+    sub.add_parser("check").add_argument("zip",type=Path)
+    view=sub.add_parser("preview",help="导出可离线打开的播放器")
+    view.add_argument("zip",type=Path)
+    view.add_argument("html",type=Path)
+    args=parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        folder=Path(tmp)/"model"
+        if args.action=="init":
+            verify(args.id not in ("dragon","gemini","deepseek","white-dragon"),"请为新角色选择独立 id")
+            card=unpack(args.template,folder)
+            card.update(id=args.id,name=args.name,author=args.author,version="1.0.0",platform="自制伙伴")
+            valid_card(card)
+            args.folder.mkdir(exist_ok=False,parents=True)
+            write(args.folder/"manifest.json",card)
+            write(args.folder/"recipe.json",layers_from(folder))
+            for f in FILES:
+                if f.endswith(".png"):
+                    file=args.folder/f
+                    file.parent.mkdir(exist_ok=True)
+                    file.write_bytes((folder/f).read_bytes())
+            print("已建工程。请填写自己的设定、问候与台词，并替换原画。",args.folder)
+        elif args.action=="pack":
+            for f in ["manifest.json","recipe.json"]:
+                verify(not (args.folder/f).is_symlink(),"配置不能引用外部文件")
+            materialize(args.folder,folder,read(args.folder/"manifest.json"),read(args.folder/"recipe.json"))
+            export(folder,args.zip)
+        else:
+            card=unpack(args.zip,folder)
+            if args.action=="check": print(card["name"],card["version"],"OK"); return
+            def png(f):
+                return "data:image/png;base64,"+base64.b64encode((folder/f).read_bytes()).decode()
+            rig=read(folder/"rig.json")
+            for p in rig["parts"]: p["src"]=png(p["src"])
+            payload=dict(rig=rig,skin=read(folder/"skeleton.json"),art=[png("room.png"),png("props.png")],profile=card["rigProfile"],card=card)
+            encoded=base64.b64encode(json.dumps(payload,ensure_ascii=True).encode()).decode()
+            template=(ASSETS/"preview.html").read_text()
+            with args.html.open("x",encoding="utf-8") as stream:
+                stream.write(template.replace("PACK_BASE64",encoded).replace("/*PLAYER*/",(ASSETS/"player.js").read_text()))
+            print(args.html)
+
+if __name__=="__main__": main()

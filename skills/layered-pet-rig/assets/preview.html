@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>桌面伙伴 · 动作预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#382c49;background:#faf6ee;font:15px/1.65 system-ui,"PingFang SC",sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1fr) 292px;align-items:center;max-width:1140px;min-height:100svh;margin:auto;padding:28px 4%;gap:5%}
+section{text-align:center;min-width:0}iframe{display:block;margin:auto;border:0;width:min(100%,71vh);aspect-ratio:1;border-radius:24px;background:radial-gradient(#fff 0%,#f1e9ec 100%)}
+h1{font-size:36px;line-height:1.2;letter-spacing:.04em;margin:8px 0 4px;overflow-wrap:anywhere}
+small,footer{color:#785d7f;overflow-wrap:anywhere;font-size:13px}
+p{margin:14px 0 24px;overflow-wrap:anywhere}h2{font-size:14px;margin:18px 0 9px}
+button{border:none;border-radius:12px;padding:10px 4px;color:inherit;background:#ebe2ee;font:inherit;font-size:14px;cursor:pointer}
+button:hover{background:#decde6}button[aria-pressed=true]{color:white;background:#664583}
+nav{display:grid;gap:7px;grid-template-columns:repeat(3,1fr)}footer{margin:22px 0 0;padding-top:16px;border-top:1px solid #e3d6d2}
+#message{margin:20px auto 0;padding:11px 18px;border-radius:15px;background:white;max-width:27em;min-height:3.2em;overflow-wrap:anywhere}
+@media(max-width:720px){main{display:block;padding:16px}aside{padding:18px 4px}h1{font-size:26px}}
+</style>
+<main>
+<section><iframe id="scene" title="可互动的角色舞台"></iframe><p id="message" aria-live="polite">正在加载图层…</p></section>
+<aside>
+<small>桌面伙伴　/　动作预览</small>
+<h1 id="name"></h1><small id="credit"></small>
+<p id="greeting"></p>
+<h2>动作</h2><nav id="modes">
+<button data-mode="idle" aria-pressed="true">待机</button><button data-mode="walk">散步</button><button data-mode="run">跑步</button>
+<button data-mode="fly">飞行</button><button data-mode="wave">挥手</button><button data-mode="pat">摸头</button>
+</nav>
+<h2>场景</h2><nav id="desks">
+<button data-desk="none" aria-pressed="true">自由活动</button><button data-desk="listen">听音室</button><button data-desk="work">办公桌</button>
+</nav>
+<h2>检查</h2><nav>
+<button id="bones" aria-pressed="false">骨架</button><button id="turn" aria-pressed="false">转向</button><button id="hold" aria-pressed="false">暂停</button>
+</nav>
+<footer>移过鼠标看他转头，点头发、手掌或衣袖试试。<br>预览在本机运行，不连接聊天服务或播放器。</footer>
+</aside></main>
+<script type="text/plain" id="engine">/*PLAYER*/</script>
+<script>
+const $=id=>document.getElementById(id), frame=$('scene');
+const pack=JSON.parse(atob("PACK_BASE64")), card=pack.card;
+$('name').textContent=card.name;$('credit').textContent=card.author+'  ·  '+card.version;
+$('greeting').textContent=card.greeting;document.title=card.name+' · 桌面伙伴';
+frame.onload=()=>{
+ const w=frame.contentWindow,doc=frame.contentDocument;
+ w.payload=pack;w.persona=pack.profile;
+ const tag=doc.createElement('script');tag.textContent=$('engine').textContent;doc.body.appendChild(tag);
+ const wait=setInterval(()=>{
+   if(w.problem){$('message').textContent=w.problem;clearInterval(wait);return}
+   const d=w.dragon;if(!d)return;
+   clearInterval(wait);d.play('idle');$('message').textContent='42 个图层　·　33 个骨骼';
+   const show=(key)=>{const choices=card.lines[key];if(choices)$('message').textContent=choices[Math.floor(Math.random()*choices.length)]};
+   const select=(type,id)=>document.querySelectorAll('[data-'+type+']').forEach(b=>b.ariaPressed=String(b.dataset[type]===id));
+   const desk=kind=>{d.play('idle');d.music(kind==='listen'?103:0);d.room({kind,playing:kind==='listen',name:'试听唱片',artist:card.name,art:'',count:0,station:card.platform});select('desk',kind);select('mode','idle');$('hold').ariaPressed='false'};
+   for(const btn of document.querySelectorAll('[data-desk]'))btn.onclick=()=>{desk(btn.dataset.desk);show(({listen:'music',work:'work',none:'idle'})[btn.dataset.desk])};
+   for(const btn of document.querySelectorAll('[data-mode]'))btn.onclick=()=>{
+     const v=btn.dataset.mode;d.pause(false);$('hold').ariaPressed='false';
+     if(v==='wave'||v==='pat')d.react(v);else{desk('none');d.play(v);select('mode',v)}
+     show(v==='pat'?'head':v);
+   };
+   for(const [id,action] of [['bones','toggle'],['turn','direction'],['hold','pause']])$(id).onclick=()=>{
+     const value=$(id).ariaPressed!=='true';$(id).ariaPressed=String(value);d[action](value)
+   };
+   doc.onpointermove=e=>d.cursor(e.clientX,e.clientY,true);doc.onpointerleave=()=>d.unfollow();
+   doc.onclick=e=>{const z=d.pickAt(e.clientX,e.clientY);d.tap(e.clientX,e.clientY);if(z){show(z);$('hold').ariaPressed='false'}};
+ },50);
+};
+frame.srcdoc='<!doctype html><meta charset="utf-8"><style>*{margin:0;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%}</style><body><canvas id="stage"></canvas><canvas id="joints"></canvas></body>';
+</script></html>
