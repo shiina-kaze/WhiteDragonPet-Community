@@ -388,18 +388,18 @@ sealed class Settings : PanelWindow
             var dialog = new OpenFileDialog { Filter = "Windows 应用程序|*.exe" };
             if (dialog.ShowDialog(this) == true)
             {
-                P.App = dialog.FileName; P.Work = true; P.TasksOnly = false; station.Text = Path.GetFileNameWithoutExtension(P.App); pet.Team.Choose("none");
+                P.App = dialog.FileName; P.Work = true; P.AlwaysShowDesk = true; station.Text = Path.GetFileNameWithoutExtension(P.App); pet.Team.Choose("none");
             }
-        }), UI.Button("解除", () => { P.App = ""; P.TasksOnly = true; station.Text = "未绑定"; pet.Team.Choose("none"); }))));
+        }), UI.Button("解除", () => { P.App = ""; P.AlwaysShowDesk = false; station.Text = "未绑定"; pet.Team.Choose("none"); }))));
         if (pet.Card.id == "dragon")
         {
             work.Children.Add(Toggle("有任务时自动显示办公桌", P.Work, v => { P.Work = v; pet.Team.Choose("none"); }));
-            work.Children.Add(Toggle("工具打开即常驻办公桌", !P.TasksOnly, v => { P.TasksOnly = !v; pet.Team.Choose("none"); }));
+            work.Children.Add(Toggle("工具打开即常驻办公桌", P.AlwaysShowDesk, v => { P.AlwaysShowDesk = v; pet.Team.Choose("none"); }));
             work.Children.Add(Note("默认只在有任务进行或待确认时显示办公桌；开启常驻后，只要应用打开就会显示。"));
         }
         else
         {
-            work.Children.Add(Toggle("工具打开即常驻办公桌", P.Work && !P.TasksOnly, v => { P.Work = true; P.TasksOnly = !v; pet.Team.Choose("none"); }));
+            work.Children.Add(Toggle("工具打开即常驻办公桌", P.Work && P.AlwaysShowDesk, v => { P.Work = true; P.AlwaysShowDesk = v; pet.Team.Choose("none"); }));
             work.Children.Add(Note("默认仅在通讯录显示运行状态，无任务时不打扰桌面；开启后只要该应用打开就会显示办公桌。"));
         }
         Section("专属工作站",work);
