@@ -6,11 +6,17 @@ struct ProviderPanel: View {
     @State private var status=""
     @State private var confirm=false
     @State private var checking=false
+    @State private var revision=0
     private var current:Service {model.options.current}
     var body:some View {
         Picker("当前使用",selection:$model.options.selected) {
             ForEach(model.options.services){p in Text(p.name).tag(p.id)}
         }.disabled(checking)
+        if current.wire != .codex {
+            LanguagePicker(model:model,revision:revision)
+                .id(current.catalogID).disabled(checking)
+        }
+        PriceEditor(model:model).disabled(checking)
         HStack {
             Menu("添加 API…"){
                 ForEach(Service.templates){p in
@@ -52,7 +58,6 @@ struct ProviderPanel: View {
                             .labelsHidden().textFieldStyle(.roundedBorder).lineLimit(1...4).font(.system(size:12,design:.monospaced)).multilineTextAlignment(.leading)
                     }
                 }
-                TextField("模型 ID",text:$model.options.current.model,prompt:Text("填入服务商提供的模型或接入点 ID"))
                 if let url=current.endpoint {
                     Text(url.absoluteString).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
@@ -61,21 +66,21 @@ struct ProviderPanel: View {
                     Button("保存密钥"){store(key)}.disabled(key.isEmpty)
                     Button("删除密钥"){store("")}
                     Spacer()
-                    Button(checking ? "测试中…" : "测试连接"){check()}.disabled(!key.isEmpty)
+                    Button(checking ? "测试中…" : "测试连接"){check()}.disabled(!key.isEmpty || current.model.isEmpty)
                 }
                 if !status.isEmpty {Text(status).font(.caption)}
-                Text(current.canUseDefaultKey ? "未填时使用本机 OPENAI_API_KEY。连接测试会发送一句简短问候，按 API 用量计费。":"先保存密钥，再测试。连接测试会发送一句简短问候，按服务商用量计费。").font(.caption).foregroundStyle(.secondary)
+                Text(current.canUseDefaultKey ? "留空时自动读取本机 OPENAI_API_KEY。测试连接会发送一条简短问候。":"保存密钥后可点「测试连接」验证模型是否可用。").font(.caption).foregroundStyle(.secondary)
             }.disabled(checking)
             .onChange(of:current.scope){_,_ in key="";status=""}
         }
-        Text("每个接口仅接收自己的最近对话、主动记下的偏好和这一次附图。").font(.caption).foregroundStyle(.secondary)
+        Text("不同接口的聊天上下文相互独立。").font(.caption).foregroundStyle(.secondary)
             .onChange(of:model.options.selected){_,_ in key="";status=""}
     }
     func store(_ value:String){
         guard current.origin != nil else{status="请先填写 HTTPS 根地址。";return}
         do {
             try Secrets.save(value.trimmingCharacters(in:.whitespacesAndNewlines),endpoint:current.scope)
-            key="";status=value.isEmpty ? "已删除当前地址的密钥。":"已存入本机钥匙串。"
+            revision+=1;key="";status=value.isEmpty ? "已删除当前地址的密钥。":"已存入本机钥匙串。"
         }catch{status=error.localizedDescription}
     }
     func check(){
@@ -84,9 +89,54 @@ struct ProviderPanel: View {
         Task{
             defer{checking=false}
             do{
-                let reply=try await Brain().answer(options,lines:[Line(mine:true,text:"测试连接，回复你好。",scope:options.current.scope)],picture:nil,role:model.role)
+                let (reply,usage)=try await Brain().answer(options,lines:[Line(mine:true,text:"打个招呼，简短说一句你上线了。",scope:options.current.scope)],picture:nil,role:model.role)
+                model.owner?.captain.usage.record(usage,role:model.role.rawValue,price:options.price,kind:.test)
                 status="连接成功 · "+String(Companion.split(reply).1.prefix(45))
             }catch{status=error.localizedDescription}
+        }
+    }
+}
+
+private struct LanguagePicker:View {
+    @ObservedObject var model:Companion
+    let revision:Int
+    @State private var ids=[String]()
+    @State private var loading=false
+    @State private var error=""
+    @State private var refresh=0
+    var body:some View {
+        let service=model.options.current
+        let selected=ids.contains(service.model) ? service.model:""
+        VStack(alignment:.leading,spacing:5){
+            HStack {
+                Picker("语言模型",selection:Binding(get:{selected},set:{id in
+                    guard !id.isEmpty else{return}
+                    model.options.current.model=id
+                })){
+                    if selected.isEmpty {
+                        Text(ids.isEmpty && !service.model.isEmpty ? service.model:"请选择语言模型").tag("").disabled(true)
+                    }
+                    ForEach(ids,id:\.self){Text($0).tag($0)}
+                }.disabled(ids.isEmpty || loading)
+                Button{refresh+=1}label:{Image(systemName:"arrow.clockwise")}.help("刷新语言模型").disabled(loading)
+            }
+            if loading {Text("正在获取语言模型…").font(.caption)}
+            else if !error.isEmpty {Text(error).foregroundStyle(.red).font(.caption)}
+            else if !ids.isEmpty {
+                Text("可选 \(ids.count) 个语言模型"+(selected.isEmpty ? " · 请重新选择":"")).font(.caption).foregroundStyle(.secondary)
+            }
+        }.task(id:[revision,refresh]){
+            error="";loading=true
+            defer{if !Task.isCancelled {loading=false}}
+            do{
+                let result:[String]
+                if model.owner?.testing==true {result=model.testModels[service.catalogID] ?? []}
+                else {result=try await service.languageModels()}
+                try Task.checkCancellation()
+                ids=result
+            }catch{
+                if !Task.isCancelled {ids=[];self.error=error.localizedDescription}
+            }
         }
     }
 }

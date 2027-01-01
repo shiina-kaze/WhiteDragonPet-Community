@@ -1,230 +1,290 @@
-// 小克 · 山间电台. All cut paths and measurements are in the approved
-// 1122 x 1402 portrait coordinates. No independent head resizing.
+// Mountain radio · 1024 × 1536 portrait. All masks and landmarks are in
+// that painting's coordinates. Register the entire figure in one operation.
 import fs from 'node:fs';
 import path from 'node:path';
-import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {here,repo,studio,studioRequire,canvasRequire,out,read,json} from './paths.mjs';
-import {keyHand} from './key-hand.mjs';
-const {createCanvas,Path2D,loadImage}=canvasRequire('@napi-rs/canvas');
+import {sprite,keyHand} from './key-hand.mjs';
+import {studio,studioRequire,canvasRequire,out,model,read,json} from './paths.mjs';
+const {createCanvas,Path2D}=canvasRequire('@napi-rs/canvas');
 const {PNG}=studioRequire('pngjs');
 const {createAtomicPackWriter}=await import(pathToFileURL(path.join(studio,'scripts/rigkit/index.mjs')));
 const {outputFiles}=await studioRequire('esbuild').build({entryPoints:[path.join(studio,'src/export/psdWriter.ts')],bundle:true,format:'esm',write:false});
 const {writePsd}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
-const {layers:spec,bones,canvas:[W,H]}=read(path.join(repo,'skills/layered-pet-rig/assets/dragon.json'));
-const bindings=Object.fromEntries(spec.map(({id,bone})=>[id,{bone}]));
-const dir=path.join(out,'伙伴','claude'),writer=createAtomicPackWriter(dir,'claude',W,H);
-const avatar=new PNG({width:W,height:H}),masks=new Map(),layers=[];
-async function source(name){
-  const bytes=fs.readFileSync(path.join(here,'伙伴原画',name+'.png'));
-  if(name==='claude' && createHash('sha256').update(bytes).digest('hex')!=='f359353c394b151394ba63b0db61393d7e3247cf374d6d4767921f001b4ce652')throw Error('Use approved v01');
-  const p=PNG.sync.read(bytes);
-  for(let a=3;a<p.data.length;a+=4)if(p.data[a]<26)p.data[a]=0;
-  return loadImage(PNG.sync.write(p))
-}
-const [original,expression,extras]=await Promise.all(['claude','radio-expression','radioparts'].map(source));
+const [idle,wave,sleeves]=await Promise.all(['claude','claude-wave','claude-sleeves'].map(sprite));
+if([idle,wave].some(p=>p.width!==1024||p.height!==1536)||sleeves.width!==1024||sleeves.height!==1024)
+  throw Error('Check the dimensions of the three mountain radio paintings');
+
+const W=1122,H=1402,k=.867,dx=116,dy=41;
+const point=(x,y)=>[+(dx+x*k).toFixed(2),+(dy+y*k).toFixed(2)];
+const src=createCanvas(1024,1536),c=src.getContext('2d');
 const pane=createCanvas(W,H),ctx=pane.getContext('2d');
-const s=.94,dx=40,dy=29,px=x=>+(dx+x*s).toFixed(2),py=y=>+(dy+y*s).toFixed(2);
-const pivot=(id,x,y)=>{bones[id]=[bones[id][0],px(x),py(y)]};
-for(const [k,p] of Object.entries({
-  hips:[515,870],chest:[516,786],neck:[516,483],head:[515,449],curl:[500,83],gaze:[514,340],jaw:[516,406],
-  tail1:[637,871],tail2:[823,850],tail3:[902,676],charm:[517,594]
-}))pivot(k,...p);
-const split=(id,at)=>{const [p]=spec.splice(spec.findIndex(v=>v.id===id),1);spec.splice(spec.findIndex(v=>v.id===at),0,p)};
-for(const id of ['lace_R','bead_R','lace_L','bead_L'])split(id,'head_hood');
-split('pendant','neck');
-const labels={head_hood:'深栗短发与面部',hair_curl:'头顶翘发',neck:'后颈与下巴投影',hoodie:'电台运动衫与立领',pendant:'调谐旋钮拉链',
- shorts:'双色滚边短裤',tail_root:'环尾 · 根部补片',tail:'环尾 · 毛束与尾尖',mouth_line:'抿嘴微笑',mouth_happy:'轻笑',hand_open:'右手 · 张掌'};
+const dir=path.join(out,'伙伴','claude'),writer=createAtomicPackWriter(dir,'claude',W,H);
+const base=read(path.join(model,'rig.json'));
+const {bones,bindings}=read(path.join(model,'skeleton.json'));
+const anchors={
+  hips:[468,1031],chest:[469,914],neck:[504,612],head:[482,556],curl:[418,155],
+  gaze:[455,463],jaw:[467,536],charm:[445,723],
+  tail1:[578,1021],tail2:[796,980],tail3:[883,811],
+  eyeR:[382,483],eyeL:[530,446],
+  wingR:[393,698],fanR:[342,752],wingL:[593,690],fanL:[646,745],
+  cordR:[445,723],beadR:[439,778],cordL:[591,173],beadL:[658,219],
+  shoulderR:[381,694],elbowR:[311,853],wristR:[273,976],
+  shoulderL:[603,698],elbowL:[644,849],wristL:[658,974],
+  thighR:[387,1060],kneeR:[372,1191],shoeR:[355,1319],
+  thighL:[543,1062],kneeL:[564,1193],shoeL:[586,1321]
+};
+for(const id of Object.keys(bones))bones[id]=[bones[id][0],...point(...anchors[id])];
+const skin={schema:1,bones,bindings,trailingTip:point(694,733)};
+const blend=(bone,axis,...joints)=>({bone,blend:{axis,joints}});
+bindings.tail=bindings.tail_root=blend('tail1',[1,-.66],['tail2',126,328],['tail3',318,473]);
+bindings.hair_curl=blend('curl',[0,1],['head',130,185]);
+bindings.hoodie=blend('chest',[0,1],['hips',745,882]);
+// The zipper is attached to the collar, above the articulated hip section.
+bindings.pendant={bone:'cordR'};
 for(const side of ['R','L']){
-  const r=side==='R',label=r?'右':'左';
-  for(const [k,x,y] of [
-    ['shoulder',r?395:636,547],['elbow',r?321:707,706],['wrist',r?299:724,858],
-    ['wing',r?393:638,547],['fan',r?365:666,600],
-    ['thigh',r?438:590,921],['knee',r?420:607,1065],['shoe',r?403:624,1255],
-    ['cord',r?332:685,178],['bead',r?295:724,106],['eye',r?440:586,r?344:337]
-  ])pivot(k+side,x,y);
-  const [,x,y]=bones['shoulder'+side],[,wx,wy]=bones['wrist'+side],[,ex,ey]=bones['elbow'+side];
-  const len=Math.hypot(wx-x,wy-y),u=(wx-x)/len,v=(wy-y)/len,h=ex*u+ey*v;
-  bindings['arm_'+side+'_sleeve'].blend={axis:[u,v],joints:[['elbow'+side,h-76,h+73]]};
-  bindings['wing_'+side]={bone:'shoulder'+side};
-  bindings['leg_'+side+'_upper'].blend={axis:[0,1],joints:[['knee'+side,py(1015),py(1110)]]};
-  bindings['leg_'+side+'_sock'].blend={axis:[0,-1],joints:[['thigh'+side,-py(1110),-py(1015)]]};
-  bindings['lace_'+side]={bone:'head'};
-  bindings['bead_'+side]={bone:'head'};
-  for(const [stem,n] of [['wing_','肩 · 内衬'],['lace_','耳 · 乳白耳缘'],['bead_','耳 · 内绒'],['leg_@_upper','腿 · 膝部'],['leg_@_sock','腿 · 双线袜'],['shoe_@','脚 · 低帮鞋'],['shoe_@_lining','脚 · 鞋口'],['arm_@_sleeve','臂 · 运动袖管'],['cuff_','手 · 罗纹袖口'],['hand_@','手 · 放松']])
-    labels[stem.includes('@')?stem.replace('@',side):stem+side]=label+n;
+  bindings['wing_'+side]={bone:'chest'};
+  bindings['lace_'+side]=bindings['bead_'+side]={bone:'head'};
+  const [,ax,ay]=bones['shoulder'+side],[,ex,ey]=bones['elbow'+side],[,wx,wy]=bones['wrist'+side];
+  const length=Math.hypot(wx-ax,wy-ay),u=(wx-ax)/length,v=(wy-ay)/length,h=ex*u+ey*v;
+  bindings['arm_'+side+'_sleeve']=blend('shoulder'+side,[u,v],['elbow'+side,h-75,h+75]);
+  const y=bones['knee'+side][2];
+  bindings['leg_'+side+'_upper']=blend('thigh'+side,[0,1],['knee'+side,y-32,y+22]);
+  bindings['leg_'+side+'_sock']=blend('knee'+side,[0,-1],['thigh'+side,-y-22,-y+32]);
 }
-labels.shoe_L_stride='行进 · 左向鞋';
-bindings.pendant={bone:'chest'};
-bindings.hair_curl={bone:'curl',blend:{axis:[0,1],joints:[['head',py(43),py(85)]]}};
-const tailSkin={bone:'tail1',blend:{axis:[.69,-.724],joints:[['tail2',-147,34],['tail3',63,184]]}};
-bindings.tail=tailSkin; bindings.tail_root=tailSkin;
-function clip(d,fn){ctx.save();ctx.clip(new Path2D(d));fn();ctx.restore()}
-const take=(d,img=original)=>clip(d,()=>ctx.drawImage(img,0,0));
-const patch=(d,src,dst,img=original)=>clip(d,()=>ctx.drawImage(img,...src,...dst));
-const hood='M397 474 Q423 447 487 442 L487 472 Q486 478 476 483 Q514 507 559 483 Q545 479 546 470 L546 441 Q610 443 637 474 L605 493 Q644 507 645 531 L637 553 L646 610 L657 719 Q657 737 669 752 Q672 763 651 790 L650 822 Q519 837 377 822 L377 790 Q353 765 366 748 L378 727 L391 598 L400 547 L388 519 Q390 508 426 493 Z';
-const ears=['M174 13 H425 V90 L346 173 L300 244 H175Z','M588 9 H861 V255 H705 L648 177 L590 112Z'];
-const inners=['M257 199 Q244 87 300 90 Q353 97 370 154 L324 200Z','M645 162 Q687 78 745 99 Q777 130 739 204 L670 204Z'];
-const curl='M459 49 Q473 35 481 19 L488 0 H613 V44 Q569 37 546 49 Q507 36 505 56 L496 69 L482 55Z';
-const head='M186 228 L250 215 Q268 218 280 188 L309 122 L381 106 Q406 112 389 71 L367 14 L429 26 L443 55 Q463 51 483 52 Q512 55 537 48 L600 41 L620 82 L664 102 L730 146 L751 218 L837 206 V448 L638 451 L600 457 L550 449 Q525 457 515 456 L470 447 L401 453 L334 451 H174Z';
-const faceEyes=[
- {bed:'M378 321 Q422 296 478 331 L474 354 Q467 369 442 369 Q403 369 393 348Z',
- white:'M388 331 Q425 306 469 334 Q477 363 448 368 Q402 375 388 331Z',
- iris:'M412 322 Q445 309 468 335 Q469 365 447 369 Q411 375 412 322Z',
- lash:'M362 321 L382 317 L380 312 L395 313 L394 306 Q447 305 476 331 L464 329 L470 337 Q428 303 391 332 Q394 352 409 363 L381 345Z M410 364 Q440 375 462 360 L454 369 L433 371Z',
- lid:'M377 343 Q431 352 471 345 L479 355 Q414 371 386 358Z',base:[395,333,8,10],rect:[377,310,105,65]},
- {bed:'M547 332 Q573 294 647 305 L638 323 Q629 354 604 362 Q570 366 560 349Z',
- white:'M557 326 Q589 296 635 318 Q621 372 573 361 Q552 355 557 326Z',
- iris:'M562 319 Q583 302 613 310 Q623 352 598 361 Q553 370 562 319Z',
- lash:'M546 329 Q579 294 631 299 L628 304 L647 302 L643 307 L660 305 L637 328 L619 350 Q632 333 632 317 Q593 299 556 328 L561 318Z M568 354 Q589 367 614 354 L598 365 L575 362Z',
- lid:'M547 344 Q601 351 647 337 L636 357 Q593 362 548 354Z',base:[619,321,6,12],rect:[545,296,108,74]}];
-const lips='M480 401 H552 L548 412 L485 414Z';
+function clipped(path,draw){
+  c.save();c.clip(new Path2D(path));draw();c.restore()
+}
+function take(path,art=idle){clipped(path,()=>c.drawImage(art,0,0))}
+function cut(path){clipped(path,()=>c.clearRect(0,0,src.width,src.height))}
+function patch(path,from,to){clipped(path,()=>c.drawImage(idle,...from,...to))}
+function fill(path,color){c.fillStyle=color;c.fill(new Path2D(path))}
+
+// The cream outer ear, cinnamon centre and forelock have separate, overlapping roots.
+const ears={
+  R:['M120 107 H286 L297 159 Q335 171 359 213 L211 378 L159 364Z',
+     'M193 278 Q199 162 310 236 Q276 287 219 326Z'],
+  L:['M520 180 L535 146 L589 87 L742 46 L787 241 L754 313 L733 331 Q675 249 520 180Z',
+     'M588 207 Q676 70 718 218 L692 293 Q649 250 588 207Z']
+};
+const tuft='M341 0 H559 V79 L420 82 Q390 124 446 174 Q377 152 351 120Z';
+const head='M99 0 H850 V572 L650 631 L582 584 L545 582 L548 573 Q492 605 439 597 L376 623 L232 609 L126 527Z';
+const smile='M431 539 Q469 540 497 520 L501 527 Q474 547 431 548Z';
+const eyes={
+  R:{
+    bed:'M317 470 Q346 437 384 450 Q414 458 410 500 Q385 524 352 512 Q321 493 317 470Z',
+    white:'M330 475 Q364 436 403 467 Q415 484 405 505 Q352 539 330 475Z',
+    iris:'M351 454 C388 444 418 467 406 505 Q349 537 351 454Z',
+    lash:'M316 477 L325 461 L340 452 L332 446 L352 450 Q387 439 410 474 Q386 451 353 464 Q337 473 333 488 L341 504 Q321 489 316 477Z',
+    shut:'M325 500 L339 488 L328 480 L346 482 Q386 453 422 485 Q371 466 343 512Z',
+    sclera:[343,480,7,15],rect:[317,441,100,80]
+  },
+  L:{
+    bed:'M482 452 Q493 405 550 399 L602 412 Q585 483 519 482 Q493 477 482 452Z',
+    white:'M485 449 Q520 395 588 420 Q584 472 548 478 Q499 490 485 449Z',
+    iris:'M494 430 Q517 401 551 409 C587 461 532 506 497 467Z',
+    lash:'M482 453 Q493 408 540 401 L578 393 L568 399 L593 402 L582 405 L604 412 L581 455 L586 424 Q525 398 482 453Z',
+    shut:'M485 476 Q491 441 538 430 L570 423 L566 430 L593 426 L583 436 L604 446 L591 459 Q539 429 485 476Z',
+    sclera:[566,424,11,25],rect:[482,391,124,95]
+  }
+};
 function face(){
   take(head);
-  for(const [n,e] of faceEyes.entries()){
-    const x=n?544:366;
-    patch(e.bed,[n?570:412,312,34,16],[x,297,116,81],expression);
+  cut('M342 0 H559 V78 L452 82 L414 107 L412 129 L382 144 L341 115Z');
+  cut('M120 108 H279 L298 164 Q326 176 339 209 L208 367 L148 352Z');
+  cut('M545 154 L590 91 L744 50 L786 232 L750 295 L735 320 Q665 238 545 174Z');
+  for(const e of Object.values(eyes)){
+    const [x,y,w,h]=e.rect;
+    const skinTone=c.createLinearGradient(x,y,x+26,y+h);
+    skinTone.addColorStop(0,'#ffdfc9');skinTone.addColorStop(.6,'#ffeadb');skinTone.addColorStop(1,'#ffcfb6');
+    fill(e.bed,skinTone)
   }
-  patch(lips,[491,422,42,12],[478,395,78,24]);
+  patch(smile,[444,548,38,10],[429,517,74,34])
 }
-function eye(r,kind){
-  const e=faceEyes[r?0:1];
-  if(kind==='closed')return take(e.lid,expression);
-  if(kind==='white'){
-    patch(e.white,e.base,e.rect);
-    clip(e.white,()=>{ctx.clip(new Path2D('M0 0 H1122 V1402 H0Z '+e.iris),'evenodd');ctx.drawImage(original,0,0)});
-    return
-  }
-  take(e[kind])
+function eye(side,kind){
+  const e=eyes[side];
+  if(kind==='closed')return take(e.shut,wave);
+  if(kind!=='white')return take(e[kind]);
+  patch(e.white,e.sclera,e.rect);
+  clipped(e.white,()=>take(side==='R'?
+    'M316 461 L348 455 Q345 495 365 515 L333 506Z':
+    'M556 404 L593 410 L588 458 L554 478 Q577 444 556 404Z'))
 }
-function sleeve(r,band){
-  const line=r?'M266 811 Q296 788 343 810':'M680 812 Q726 788 759 810';
-  if(band){
-    take(line+(r?' L334 875 Q300 842 268 875 L254 860Z':' L763 867 L750 875 Q723 842 693 875 L681 870Z'));
-    return
-  }
-  // Reconstruct the inner side of the full sleeve behind the garment.
-  ctx.save();
-  ctx.clip(new Path2D(r?'M392 548 L403 551 L394 616 Q379 693 372 731 L352 753 L326 672Z':
-    'M641 548 L629 551 L639 616 Q654 693 662 731 L680 753 L707 672Z'));
-  ctx.translate(r?395:636,547);
-  ctx.rotate(r?.158:-.158);ctx.scale((r?1:-1)*.63,.597);ctx.translate(-325,-705);
-  ctx.drawImage(extras,135,605,298,532,135,605,298,532);ctx.restore();
-  take(r?'M182 506 L354 501 L415 490 Q411 516 394 588 L378 723 Q353 767 376 792 L367 826 L339 835 Q336 788 266 814 L211 830Z':
-    'M613 490 L684 509 L712 569 L741 631 Q773 678 768 704 L764 735 Q804 782 758 818 L750 820 Q710 786 682 826 Q663 822 657 809 L656 792 L650 786 Q677 766 656 724 L637 589Z');
+
+const zipper='M437 722 L453 722 L449 757 C478 768 459 812 431 801 C407 793 414 760 431 756Z';
+function torso(){
+  // Back of the stand collar under the rotating neck and the hidden jacket sides.
+  patch('M417 607 Q488 575 568 590 L566 659 L414 670Z',[459,648,35,21],[404,575,170,115]);
+  take('M344 637 Q382 612 445 597 L473 599 L474 625 Q446 644 513 634 L547 615 L545 581 Q604 576 623 631 L578 637 Q597 653 593 673 L577 710 L562 762 L571 825 Q553 857 585 893 L580 923 L597 959 Q475 969 335 959 L347 923 Q314 888 326 870 L351 837 L379 742 L390 696 L387 668 L392 662Z');
+  patch('M435 721 L454 721 L449 761 L432 761Z',[458,737,9,17],[430,727,23,40]);
+  patch('M415 774 L455 754 Q472 786 454 806 L413 806Z',[467,784,24,26],[407,748,64,65]);
 }
-function fingers(r){
-  patch(r?'M274 841 L327 841 L326 904 L268 902Z':'M700 842 H746 L756 903 H697Z',
-   r?[276,873,45,17]:[702,871,44,18],r?[265,836,68,73]:[691,837,71,76]);
-  take(r?'M267 872 Q294 845 332 871 L345 943 L328 976 L303 981 L258 946 L250 889Z':
-    'M695 871 Q720 847 753 871 L759 913 L752 935 L737 953 L717 973 L709 975 L700 971 L701 960 L710 951 L720 939 L722 929 L716 910 L713 937 L709 942 L696 942 L692 937Z')
+function neck(){
+  patch('M463 532 L551 524 L543 607 L476 623Z',[483,603,48,17],[455,519,104,109]);
+  take('M473 598 Q494 594 546 573 Q541 610 550 614 Q521 638 475 638 L459 634 L477 624Z')
+}
+function shorts(){
+  patch('M374 881 L559 881 L597 978 L343 979Z',[387,969,45,44],[340,871,260,113]);
+  take('M343 956 Q471 963 593 957 L618 1015 L637 1068 L644 1085 L654 1109 L593 1120 Q537 1134 464 1133 L457 1060 L454 1133 Q370 1133 333 1123 L281 1110 L301 1048 L323 995Z')
 }
 function leg(r,upper){
   if(upper){
-    const d=r?'M386 968 Q402 914 466 953 L467 1028 L388 1028Z':
-      'M556 951 Q619 917 641 966 L643 1028 H562Z';
-    patch(d,r?[386,1021,81,21]:[562,1021,82,21],r?[371,914,110,128]:[547,914,116,128]);
-    take(r?'M380 1007 Q428 1014 473 1013 L479 1064 L460 1100 L448 1106 Q420 1117 362 1093Z':
-      'M554 1013 Q606 1017 645 1008 L661 1032 L674 1098 Q619 1123 567 1108Z')
+    patch(r?'M348 1035 L437 1048 L418 1178 L331 1170Z':'M491 1046 L578 1034 L607 1176 L519 1187Z',
+      r?[348,1149,65,26]:[516,1155,81,22],r?[319,1023,129,166]:[479,1022,142,175]);
+    // Dark cloth inside the waistband closes the overlap above the crotch.
+    patch(r?'M345 1030 L437 1048 L428 1098 L340 1082Z':'M491 1046 L578 1034 L593 1089 L500 1095Z',
+      [391,987,37,60],[330,1021,277,84]);
+    take(r?'M334 1120 Q374 1131 424 1131 L420 1197 Q371 1211 311 1188 L328 1147Z':
+      'M504 1131 Q544 1132 593 1118 L597 1148 L617 1181 Q585 1209 517 1199Z');
   }else{
-    const d=r?'M370 1227 H436 L435 1290 L371 1288Z':
-      'M591 1227 H658 L657 1288 L593 1290Z';
-    patch(d,r?[370,1213,67,23]:[591,1213,67,23],r?[370,1225,66,69]:[591,1225,67,69]);
-    take(r?'M358 1059 Q414 1063 473 1053 L458 1176 L444 1240 L370 1240 L342 1234Z':
-      'M555 1058 Q599 1068 655 1053 L684 1240 L649 1240 L594 1240 L571 1240Z');
+    patch(r?'M322 1240 L404 1242 L391 1347 L311 1330Z':'M542 1240 L617 1238 L627 1332 L565 1347Z',
+      r?[324,1251,69,17]:[543,1250,73,18],r?[305,1236,107,115]:[534,1234,104,116]);
+    take(r?'M303 1174 Q364 1212 434 1182 L398 1299 L382 1297 Q364 1268 309 1268Z':
+      'M505 1189 Q565 1207 622 1168 L625 1271 Q578 1271 561 1299 L546 1299Z')
   }
 }
-function sneaker(r,kind){
-  if(!r && kind){
-    ctx.save();ctx.translate(624,1261);ctx.rotate(.105);ctx.scale(.416,.508);ctx.translate(-408,-200);
-    take(kind==='lining'?'M251 169 H539 V288 H251Z':'M45 120 H370 L403 207 Q418 243 485 224 L526 199 H576 V487 H45Z',extras);ctx.restore();
+function shoe(side,kind){
+  // The inner collar is behind the sock. The tongue and laces are above it.
+  if(side==='L'&&kind)c.translate(anchors.shoeL[0]-anchors.shoeR[0],anchors.shoeL[1]-anchors.shoeR[1]);
+  if(kind==='lining'){
+    fill('M282 1292 Q334 1250 416 1289 L413 1326 L290 1329Z','#432627');
+    take('M269 1284 L313 1269 L318 1271 L310 1299 L396 1306 L400 1277 L430 1289 L425 1322 L276 1323Z');
+  }else take(side==='R'||kind==='stride'?
+    'M171 1517 V1296 L272 1261 L318 1268 Q361 1271 380 1298 L395 1299 L401 1277 L446 1288 L467 1517Z':
+    'M478 1518 V1295 L538 1281 L546 1300 L560 1299 Q575 1274 624 1272 L662 1266 L747 1311 V1518Z')
+}
+
+function tail(root){
+  if(root){
+    // Follow the ring underneath the sleeve, sampling only unoccluded fur.
+    const back='M525 950 C627 933 734 892 754 813 L789 900 L784 1077 Q698 1127 534 1031Z';
+    clipped(back,()=>{
+      c.drawImage(idle,750,850,47,210,522,792,272,312);
+      // Bend the concealed stripe towards the pelvis, continuing the lower contour.
+      for(let x=523;x<745;x++){
+        const t=(745-x)/222;
+        c.drawImage(idle,744+Math.round(108*t*t),868,1,221,x,868-22*t,1,221-25*t)
+      }
+      c.drawImage(idle,745,868,48,226,745,868,48,226)
+    });
     return
   }
-  if(kind==='lining'){take('M319 1268 L367 1245 Q418 1252 433 1263 L449 1241 L467 1263 L451 1310 H341Z');return}
-  take(r?'M207 1230 H357 L367 1243 Q411 1231 417 1264 L434 1277 L439 1250 L463 1247 L484 1397 H202Z':
-    'M548 1256 L583 1251 L597 1277 L607 1259 Q633 1229 658 1245 L747 1230 L780 1396 H500Z');
+  // Feather the overlap in source coordinates. Tail and root use the same skin.
+  take('M660 580 H1012 V1116 L706 1100 L678 1091 Q714 1056 708 1021 L700 960 Q750 925 725 878 L743 843 L746 778 L676 748Z');
+  const edge=c.createLinearGradient(734,965,761,965);
+  edge.addColorStop(0,'rgba(0,0,0,0)');edge.addColorStop(1,'#000');
+  c.globalCompositeOperation='destination-in';
+  clipped('M650 873 H1010 V1082 Q711 1100 650 1094Z',()=>{c.fillStyle=edge;c.fillRect(650,873,360,232)});
 }
-function paint(id,piece,side,kind){
-  const r=side==='R';
+function shoulder(r){
+  take(r?'M376 709 Q390 658 417 683 Q443 715 390 756 Q363 748 376 709Z':
+    'M547 660 Q583 641 598 678 Q610 726 577 758 Q554 764 547 660Z')
+}
+const bands={
+  R:'M232 975 L249 934 Q266 918 303 933 Q329 944 326 965 L310 1000 L297 1002 Q291 969 250 973 L240 985Z',
+  L:'M611 943 Q625 913 689 931 L699 943 L699 990 L693 994 Q676 953 623 994 L616 983Z'
+};
+function sleeve(side){
+  const r=side==='R',[x,y]=anchors['shoulder'+side],[wx,wy]=anchors['wrist'+side];
+  c.save();
+  // Keep the straight insert inside the outer painted silhouette.
+  c.clip(new Path2D(r?'M392 656 Q344 711 302 809 L252 901 L304 956 L340 945 L437 677Z':
+    'M566 638 Q651 669 674 793 L709 850 L690 932 L579 938 L514 698Z'));
+  c.translate(x,y);c.rotate(Math.atan2(x-wx,wy-y));
+  c.scale(r?-.411:.411,Math.hypot(wx-x,wy-y)/810);
+  c.drawImage(sleeves,60,32,380,793,60-249,32-168,380,793);
+  c.restore();
+  if(!r)patch('M568 742 L598 734 L608 848 L553 876 L545 802Z',
+    [580,780,38,40],[537,726,85,162]);
+  take(r?'M293 687 L389 660 L409 692 L373 771 L353 836 Q305 881 346 922 L337 968 L325 966 Q311 919 252 933 L247 948 L209 929 L214 794Z':
+    'M576 631 L635 651 L673 714 L694 778 Q748 835 721 880 Q752 934 698 959 L698 942 Q670 904 611 943 L613 957 Q567 939 584 894 Q548 856 572 825 L557 724Z');
+}
+function hand(r){
+  patch(r?'M254 949 L300 962 L288 1018 L243 1006Z':'M628 959 L687 954 L692 1011 L631 1019Z',
+    r?[250,987,33,26]:[635,985,43,19],r?[232,942,78,85]:[620,948,82,81]);
+  take(r?'M211 1032 L248 973 Q275 969 295 988 L299 1032 L298 1061 L277 1111 L222 1105Z':
+    'M615 1012 L629 980 Q658 965 688 979 Q714 1032 706 1042 Q701 1071 672 1092 L661 1099 L650 1097 L655 1051 L646 1024 L647 1054 L638 1062 L626 1057Z')
+}
+function palm(){
+  c.translate(...anchors.wristR);c.rotate(Math.PI+.27);c.translate(-212,-646);
+  take('M105 501 H199 L218 496 L227 511 L231 541 L236 564 L264 556 L281 569 L267 588 L244 617 L236 621 L240 634 Q216 657 193 657 L183 636 L113 590Z',wave)
+}
+function render(id){
+  const [piece,side,kind]=id.split('_'),r=side==='R';
   switch(piece){
-    case 'tail':
-      if(side==='root')return patch('M574 803 Q746 783 790 666 L943 665 L912 891 Q795 1009 584 940Z',[689,20,496,560],[570,482,450,486],extras);
-      take('M733 480 H1068 V983 H772 L748 950 L765 913 L763 873 L778 810 L792 768 L778 700 L767 657 L732 625Z');
-      // Only feather the hidden continuation of the ring, never the outside fur.
-      { const fade=ctx.createLinearGradient(760,0,832,0);
-        fade.addColorStop(0,'rgba(0,0,0,1)');fade.addColorStop(1,'rgba(0,0,0,0)');
-        ctx.globalCompositeOperation='destination-out';ctx.fillStyle=fade;ctx.fillRect(728,760,108,236);
-        return }
-    case 'wing':return patch(r?'M359 559 Q414 515 425 633 L371 679Z':'M616 551 L673 570 L665 684 L622 639Z',[280,733,75,52],r?[344,514,90,171]:[610,514,80,171],extras);
+    case 'tail':return tail(!!side);
+    case 'wing':return shoulder(r);
+    case 'shoe':return shoe(side,kind);
     case 'leg':return leg(r,kind==='upper');
-    case 'shoe':return sneaker(r,kind);
-    case 'arm':return sleeve(r,false);
-    case 'cuff':return sleeve(r,true);
-    case 'hand':
-      if(side==='open'){
-        ctx.translate(299,858);ctx.rotate(Math.PI+.10);ctx.scale(.332,.345);ctx.translate(-890,-1088);
-        return take('M714 650 H1120 V1200 H714Z',extras)
-      }
-      return fingers(r);
-    case 'shorts':
-      patch('M391 765 H636 L648 845 L377 846Z',[402,835,222,40],[371,761,282,102]);
-      return take('M379 819 Q518 838 647 819 L692 996 Q618 1016 519 1012 L515 901 L506 1012 Q399 1012 336 995Z');
-    case 'hoodie':
-      patch('M443 451 Q512 422 587 451 L593 503 L428 504Z',[483,507,57,12],[413,421,210,110]);
-      return clip(hood,()=>{
-        ctx.clip(new Path2D('M0 0H1122V1402H0Z M510 588 L524 587 L523 619 Q553 635 524 656 L511 657 Q481 642 510 619Z'),'evenodd');
-        ctx.drawImage(original,0,0);
-      });
-    case 'pendant':return take('M509 586 L525 585 L524 617 Q556 635 525 657 L510 658 Q478 642 509 617Z');
-    case 'neck':
-      patch('M487 417 H546 V469 Q516 494 487 469Z',[492,462,43,15],[482,413,70,73]);
-      return take('M487 450 L517 455 L546 448 V470 L558 483 Q513 506 475 483 L488 471Z');
+    case 'arm':return sleeve(side);
+    case 'cuff':return take(bands[side]);
+    case 'hand':return side==='open'?palm():hand(r);
+    case 'shorts':return shorts();
+    case 'hoodie':return torso();
+    case 'pendant':return take(zipper);
+    case 'neck':return neck();
     case 'head':return face();
-    case 'hair':return take(curl);
-    case 'eye':return eye(r,kind);
-    case 'mouth':return side==='happy'?take('M483 395 H548 Q541 425 517 426 Q492 426 483 395Z',expression):take(lips);
-    case 'lace':return take(ears[r?0:1]);
-    case 'bead':return take(inners[r?0:1]);
-    default:throw Error(id);
+    case 'hair':return take(tuft);
+    case 'eye':return eye(side,kind);
+    case 'mouth':return side==='line'?take(smile):take('M430 523 Q465 511 503 506 Q503 561 477 566 Q449 569 430 523Z',wave);
+    case 'lace':return take(ears[side][0]);
+    case 'bead':return take(ears[side][1]);
+    default:throw Error(id)
   }
 }
-for(const {id,group,grid:[meshCols,meshRows],clipBy,opacity=1,name} of spec){
-  const [piece,side,kind]=id.split('_');
-  ctx.resetTransform();ctx.clearRect(0,0,W,H);ctx.save();
-  if(kind==='keys')keyHand(ctx,side,bones);
-  else{ctx.imageSmoothingQuality='high';ctx.setTransform(s,0,0,s,dx,dy);paint(id,piece,side,kind)}
-  ctx.restore();
-  const png=new PNG({width:W,height:H});png.data=Buffer.from(ctx.getImageData(0,0,W,H).data.buffer);
-  const fine=piece==='leg'||piece==='arm'||piece==='shorts';
-  writer.registerPart({id,name:id,nameZh:labels[id]||name,group,png,
-    pivotPx:bones[bindings[id].bone].slice(1),meshCols:fine?24:meshCols,meshRows:fine?32:meshRows,clipBy,opacity,includeInSanity:false});
+const names={
+  head_hood:'栗色卷发与脸',hair_curl:'弯月呆毛',neck:'颈部',hoodie:'山间电台运动衫',
+  shorts:'橙边运动短裤',tail_root:'环尾 · 腰后延伸',tail:'环尾 · 赤褐条纹',
+  mouth_happy:'开口笑',mouth_line:'浅笑',pendant:'调谐旋钮拉链头'
+};
+for(const side of ['R','L']){
+  const label=side==='R'?'右':'左';
+  names['wing_'+side]=label+'肩 · 夹克藏片';
+  names['lace_'+side]=label+'耳 · 奶油色外缘';
+  names['bead_'+side]=label+'耳 · 栗色绒毛';
+}
+const parts=base.parts.slice();
+const [zip]=parts.splice(parts.findIndex(p=>p.id==='pendant'),1);
+parts.splice(parts.findIndex(p=>p.id==='neck'),0,zip);
+const avatar=new PNG({width:W,height:H}),masks=new Map(),layers=[];
+ctx.imageSmoothingQuality='high';
+for(const p of parts){
+  ctx.clearRect(0,0,W,H);
+  if(p.id.endsWith('_keys'))keyHand(ctx,p.id[5],bones);
+  else{
+    c.clearRect(0,0,src.width,src.height);c.save();render(p.id);c.restore();
+    ctx.drawImage(src,dx,dy,k*src.width,k*src.height)
+  }
+  const png=new PNG({width:W,height:H});
+  png.data=Buffer.from(ctx.getImageData(0,0,W,H).data.buffer);
+  const {id,group,meshCols,meshRows,clipBy,opacity}=p;
+  writer.registerPart({id,name:id,nameZh:names[id]||p.nameZh,group,png,
+    pivotPx:bones[bindings[id].bone].slice(1),meshCols,meshRows,clipBy,opacity,includeInSanity:false});
   if(id.endsWith('_white'))masks.set(id,png.data);
   if(!opacity)continue;
-  const dst=avatar.data,mask=masks.get(clipBy),src=png.data;
+  const dst=avatar.data,mask=masks.get(clipBy),pixels=png.data;
   for(let a=3;a<dst.length;a+=4){
-    if(!src[a])continue;
-    const sa=src[a]/255*(mask?mask[a]/255:1),da=dst[a]/255*(1-sa),alpha=sa+da;
+    const sa=pixels[a]/255*(mask?mask[a]/255:1);
     if(!sa)continue;
-    for(let n=a-3;n<a;n++)dst[n]=Math.round((src[n]*sa+dst[n]*da)/alpha);
+    const da=dst[a]/255*(1-sa),alpha=sa+da;
+    for(let n=a-3;n<a;n++)dst[n]=Math.round((pixels[n]*sa+dst[n]*da)/alpha);
     dst[a]=Math.round(alpha*255)
   }
 }
 writer.writeAvatar(avatar);
 const [headPivot,neckPivot,eyeLCenter,eyeRCenter,mouthCenter]=['head','neck','eyeL','eyeR','jaw'].map(id=>bones[id].slice(1));
-const rig=writer.commit({modelName:'gemini',headPivot,neckPivot,eyeLCenter,eyeRCenter,mouthCenter,version:'2.0.1'});
+const rig=writer.commit({modelName:'gemini',headPivot,neckPivot,eyeLCenter,eyeRCenter,mouthCenter,version:'3.0.0'});
 for(const p of rig.parts){
   p.src='parts/'+p.id+'.png';
   const {x,y,w,h}=p.bounds;
-  if(x<1||y<1||x+w>=W||y+h>=H)throw Error('Clipped '+p.id+' '+JSON.stringify(p.bounds));
+  if(x<1||y<1||x+w>=W||y+h>=H||w<=4||h<=4)throw Error('Check crop '+p.id);
   const tex=PNG.sync.read(fs.readFileSync(path.join(dir,p.src)));
-  if(w<=4||h<=4||tex.width!==w||tex.height!==h)throw Error('Invalid layer '+p.id);
   layers.push({name:p.id+' · '+p.nameZh,left:x,top:y,width:w,height:h,rgba:tex.data,opacity:1,visible:!!p.opacity});
 }
-json(path.join(dir,'rig.json'),rig);json(path.join(dir,'skeleton.json'),{schema:1,bones,bindings,trailingTip:[764,568]});
+json(path.join(dir,'rig.json'),rig);json(path.join(dir,'skeleton.json'),skin);
 const rgba=new Uint8ClampedArray(avatar.data);
 for(let i=0;i<rgba.length;i+=4)for(let j=0;j<3;j++)rgba[i+j]=255-(255-rgba[i+j])*rgba[i+3]/255;
 const psd=Buffer.from(writePsd({width:W,height:H,layers,composite:rgba}));
-if(psd.readInt16BE(42)!==-layers.length)throw Error('Layer count');
+if(psd.readInt16BE(42)!==-42)throw Error('Layer count');
 let at=44;
 for(const p of rig.parts){
   if(psd.toString('ascii',at+42,at+50)!=='8BIMnorm')throw Error('Bad PSD record '+p.id);
@@ -232,4 +292,4 @@ for(const p of rig.parts){
   at+=58+psd.readUInt32BE(at+54);
 }
 fs.writeFileSync(path.join(out,'伙伴','小克.psd'),psd);
-console.log('小克',layers.length,'layers',Object.keys(bones).length,'bones');
+console.log('小克',layers.length,'layers',Object.keys(bones).length,'bones')

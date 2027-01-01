@@ -85,6 +85,7 @@ final class Surface: NSView {
     var syncAt=0.0
     var companions=[Persona:Dragon]()
     weak var leader:Dragon?
+    lazy var usage=UsageLedger(file:testing ? nil:Companion.folder.appendingPathComponent("usage.json"))
     lazy var voice=VoiceUnit(owner:self)
     let jobs=JobMonitor()
     var neighbors=Set<String>()
@@ -111,7 +112,7 @@ final class Surface: NSView {
     var web: WKWebView!
     var ticker: Timer?
     var ready = false, paused = false, bones = false
-    var selected = CommandLine.arguments.contains("--walk") ? 4 : 1, scale = 1
+    var selected = CommandLine.arguments.contains("--walk") ? 4 : 1, scale = 0
     var onBody = false
     var lastMouse = NSPoint(x:-1,y:-1)
     let modes = ["demo","idle","wave","pat","walk","run","fly"]
@@ -121,7 +122,7 @@ final class Surface: NSView {
     let resources = Bundle.main.resourceURL!
     var tray: NSStatusItem!
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if recording,CommandLine.arguments.count>4,["room","rooms","motion","turns","hands"].contains(CommandLine.arguments[3]) {
+        if recording,CommandLine.arguments.count>4,["room","rooms","motion","turns","hands","wink"].contains(CommandLine.arguments[3]) {
             let source=CommandLine.arguments[4]
             if let person=Persona.allCases.first(where:{$0.rawValue==source}) {role=person}
             else {
@@ -170,8 +171,8 @@ final class Surface: NSView {
             panel.alphaValue = 0
         } else if role == .dragon {
             tray = NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
-            tray.button?.image = NSImage(systemSymbolName:"pawprint.fill",accessibilityDescription:"桌伴小屋")
-            tray.button?.toolTip = "桌伴小屋 · 双击聊天，右键切换动作"
+            tray.button?.image = NSImage(systemSymbolName:"pawprint.fill",accessibilityDescription:"桌伴工坊")
+            tray.button?.toolTip = "桌伴工坊 · 双击聊天，右键切换动作"
             tray?.menu = menu()
         }
         if onDesktop || testing || recording {panel.orderFrontRegardless()}
@@ -194,7 +195,7 @@ final class Surface: NSView {
             return
         }
         let alert = NSAlert()
-        alert.messageText = "桌伴小屋载入失败"
+        alert.messageText = "桌伴工坊载入失败"
         alert.informativeText = reason
         alert.runModal()
         NSApp.terminate(nil)
@@ -293,6 +294,10 @@ final class Surface: NSView {
             video=true
             queue=(0..<420).map {Double($0)/30}
             run("dragon.play('idle')")
+        } else if args[3]=="wink" {
+            video=true
+            queue=(0...60).map{Double($0)/100}
+            run("dragon.play('idle');dragon.react('cheek')")
         } else if args[3]=="turns" {
             video=true
             queue=(0..<240).map{Double($0)/30}
@@ -338,8 +343,8 @@ final class Surface: NSView {
             // Repeat the desktop's one-second pause at each boundary.
             switch index {
             case 0,68,184: run("dragon.play('idle')")
-            case 15,214: run("dragon.heading(false);dragon.play('walk')")
-            case 98: run("dragon.heading(true);dragon.play('walk')")
+            case 15,214: run("dragon.direction(false);dragon.play('walk')")
+            case 98: run("dragon.direction(true);dragon.play('walk')")
             case 150: run("dragon.play('run')")
             default: break
             }

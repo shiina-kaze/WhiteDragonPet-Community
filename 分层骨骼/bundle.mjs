@@ -20,7 +20,7 @@ const seatedArt={
     dragon:crop(sleeves,156,246,331,61,0,.282),
     gemini:crop(sleeves,156,246,887,61,0,.282),
     deepseek:crop(sleeves,156,246,1442,61,0,.282),
-    claude:crop(await art('radio-seated'),156,246,510,165,0,.168)
+    claude:crop(await art('claude-sleeves'),156,246,739,157,0,.296)
   }
 };
 // Ship the same registered cutout with the character for edits and re-imports.
@@ -31,4 +31,4 @@ await build({entryPoints:[path.join(here,'stage.mjs')],alias:{studio},bundle:tru
     outfile:path.join(res,'player.js'),format:'iife',banner:{js:'try {'},
     footer:{js:'} catch (e) { if (!window.webkit?.messageHandlers?.dragon) throw e; window.webkit.messageHandlers.dragon.postMessage({error:String(e)+" "+e.stack}); }'},define:{SEATED_ART:JSON.stringify(seatedArt),ROOM_ART:"window.payload.art",DRAGON_RIG:"window.payload.rig",DRAGON_SKIN:"window.payload.skin"}});
 fs.copyFileSync(path.join(studio,'LICENSE'),path.join(res,'LangCore-LICENSE.txt'));
-fs.writeFileSync(path.join(res,'index.html'),'<!doctype html><html lang="zh"><meta charset="utf-8"><title>桌伴小屋</title><style>*{margin:0;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%}</style><canvas id="stage"></canvas><canvas id="joints"></canvas><script>window.addEventListener("error",e=>window.webkit?.messageHandlers.dragon.postMessage({error:e.message+" line "+e.lineno}));</script><script src="player.js"></script></html>');
+fs.writeFileSync(path.join(res,'index.html'),'<!doctype html><html lang="zh"><meta charset="utf-8"><title>桌伴工坊</title><style>*{margin:0;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%}</style><canvas id="stage"></canvas><canvas id="joints"></canvas><script>window.addEventListener("error",e=>window.webkit?.messageHandlers.dragon.postMessage({error:e.message+" line "+e.lineno}));</script><script src="player.js"></script></html>');

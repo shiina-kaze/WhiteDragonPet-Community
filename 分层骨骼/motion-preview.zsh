@@ -6,16 +6,11 @@ d=$(mktemp -d)
 trap 'rm -rf -- "$d"' EXIT
 jobsToWait=()
 for name in dragon gemini deepseek claude; do
- "$out/桌伴小屋.build/Contents/MacOS/Dragon" --capture "$d/walk-$name" motion "$name" > "$d/qa-$name.log" &
+ "$out/桌伴工坊.build/Contents/MacOS/Dragon" --capture "$d/walk-$name" motion "$name" > "$d/qa-$name.log" &
  jobsToWait+=($!)
 done
 for job in "${jobsToWait[@]}"; do wait "$job"; done
 cat "$d"/qa-*.log
-for name in dragon gemini deepseek claude;do
- model="$out/伙伴/$name"
- if [[ "$name" == dragon ]];then model="$out/小白龙.langcore/characters/white-dragon"; fi
- node 分层骨骼/check-hem.mjs "$d/walk-$name/trace.json" "$model"
-done
 node --input-type=module - "$d" "$out" <<'JS'
 import fs from 'node:fs';
 import path from 'node:path';

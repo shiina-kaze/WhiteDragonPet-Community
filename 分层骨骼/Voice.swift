@@ -6,7 +6,7 @@ import AVFoundation
 enum DragonSpeech {
     static let voices=["longze_v2":"龙泽 · 元气少年感","longwangwang":"龙汪汪 · 台湾少年音"]
     static let suffix="/api/v1/services/audio/tts/SpeechSynthesizer"
-    static func account(_ workspace:String)->String {"cosyvoice-cn|"+workspace}
+    static func account(_ workspace:String,_ role:String)->String {"cosyvoice-cn|"+workspace+(role=="dragon" ? "":"|"+role)}
     static func request(_ text:String,_ options:Options,_ key:String) throws -> URLRequest {
         let workspace=options.workspace ?? ""
         guard workspace.isEmpty || workspace.range(of:"^[A-Za-z0-9-]+$",options:.regularExpression) != nil else {
@@ -21,8 +21,8 @@ enum DragonSpeech {
         req.httpBody=try JSONSerialization.data(withJSONObject:["model":"cosyvoice-v2","input":input] as [String:Any])
         return req
     }
-    static func synthesize(_ text:String,_ options:Options) async throws -> Data {
-        let key=try Secrets.read(account(options.workspace ?? ""))
+    static func synthesize(_ text:String,_ options:Options,_ role:String) async throws -> Data {
+        let key=try Secrets.read(account(options.workspace ?? "",role))
         let r=try request(text,options,key)
         let session=URLSession(configuration:.ephemeral,delegate:NoRedirect(),delegateQueue:nil)
         defer{session.finishTasksAndInvalidate()}
@@ -49,23 +49,15 @@ enum DragonSpeech {
     static func install(_ input:AVAudioInputNode,_ format:AVAudioFormat,_ req:SFSpeechAudioBufferRecognitionRequest){
         input.installTap(onBus:0,bufferSize:1024,format:format){buffer,_ in req.append(buffer)}
     }
-    static func localUtterance(_ text:String)->AVSpeechUtterance {
-        let utterance=AVSpeechUtterance(string:text)
-        let voices=AVSpeechSynthesisVoice.speechVoices().filter{$0.language=="zh-CN"}
-        utterance.voice=voices.first(where:{$0.gender == .male}) ?? voices.first(where:{$0.name=="Eddy"}) ?? AVSpeechSynthesisVoice(language:"zh-CN")
-        utterance.rate=0.49;utterance.pitchMultiplier=1.14
-        return utterance
-    }
 }
 
-@MainActor final class VoiceUnit:NSObject,ObservableObject,AVSpeechSynthesizerDelegate,AVAudioPlayerDelegate {
+@MainActor final class VoiceUnit:NSObject,ObservableObject,AVAudioPlayerDelegate {
     enum Mode {case off,permission,standby,hearing,thinking,talking}
     @Published var mode=Mode.off
     @Published var armed=false
     @Published var message=""
     var isOccupied:Bool {mode != .off && mode != .standby}
     unowned let owner:Dragon
-    private let synth=AVSpeechSynthesizer()
     private var player:AVAudioPlayer?
     private var mic:AVAudioEngine?
     private var request:SFSpeechAudioBufferRecognitionRequest?
@@ -73,11 +65,11 @@ enum DragonSpeech {
     private var recognition:SFSpeechRecognizer?
     private var delivery:Task<Void,Never>?
     private var serial=0, followup=false, demo=false
-    private var utterance:AVSpeechUtterance?
-    private var timeout:Timer?,endOfPhrase:Timer?,meter:Timer?,lips:Timer?
+    private(set) var engine="",peak:Float=0
+    private var timeout:Timer?,endOfPhrase:Timer?,meter:Timer?
     private var phrase=""
     init(owner:Dragon){
-        self.owner=owner;super.init();synth.delegate=self
+        self.owner=owner;super.init()
     }
     func start(wake:Bool){
         guard !owner.model.busy else{return}
@@ -86,10 +78,10 @@ enum DragonSpeech {
         Task{
             let allow=await AVCaptureDevice.requestAccess(for:.audio)
             guard serial==generation else{return}
-            if !allow {failed("请在系统设置的隐私与安全性中允许桌伴小屋使用麦克风。");return}
+            if !allow {failed("请在系统设置的隐私与安全性中允许桌伴工坊使用麦克风。");return}
             let granted=await withCheckedContinuation{cont in SFSpeechRecognizer.requestAuthorization{cont.resume(returning:$0)}}
             guard serial==generation else{return}
-            if granted != .authorized {failed("请在隐私与安全性的语音识别中允许桌伴小屋。");return}
+            if granted != .authorized {failed("请在隐私与安全性的语音识别中允许桌伴工坊。");return}
             guard let recognizer=SFSpeechRecognizer(locale:Locale(identifier:"zh-CN")),recognizer.supportsOnDeviceRecognition else {
                 failed("这台 Mac 的本机中文识别暂不可用，请先下载普通话听写语言。");return
             }
@@ -102,9 +94,8 @@ enum DragonSpeech {
     func stop(){
         armed=false;followup=false;demo=false;mode = .off
         closeMic();delivery?.cancel();delivery=nil
-        meter?.invalidate();lips?.invalidate()
-        player?.stop();player=nil;utterance=nil
-        synth.stopSpeaking(at:.immediate)
+        meter?.invalidate()
+        player?.stop();player=nil
         if owner.ready {owner.run("dragon.speak(0)")}
         message="";owner.tray?.menu=owner.menu()
     }
@@ -195,27 +186,26 @@ enum DragonSpeech {
     }
     func preview(){
         guard !owner.model.busy else{return}
-        stop();demo=true;respond("我在呢，哥哥。今天要一起听哪张唱片？")
+        respond(owner.role.greeting,preview:true)
     }
-    func respond(_ text:String){
-        closeMic();mode = .talking
-        let label=String(text.prefix(240))
-        if !demo {owner.say(text)}
-        if owner.model.options.tts != "cosy" {
-            message="正在说话…"
-            let u=DragonSpeech.localUtterance(label);utterance=u;synth.speak(u)
-            return
-        }
-        message="正在合成少年声…"
-        let options=owner.model.options
+    func respond(_ text:String,preview:Bool=false,interaction:Bool=false){
+        if interaction && (mode != .off || owner.model.busy) {return}
+        let wake=armed
+        stop();armed=wake;demo=preview;mode = .talking
+        if !preview && !interaction {owner.say(text)}
+        let label=String(text.prefix(240)),options=owner.model.options,role=owner.role.rawValue
+        engine="";peak=0;message="正在合成…"
         delivery=Task{
             do{
-                let wav=try await DragonSpeech.synthesize(label,options)
+                let (data,name)=try await DragonSpeech.audio(label,options,role)
                 try Task.checkCancellation()
-                let p=try AVAudioPlayer(data:wav)
+                let volume=options.volume ?? 100
+                let p=try AVAudioPlayer(data:DragonSpeech.playbackData(data,volume:volume))
+                p.enableRate=true;p.rate=Float((options.speed ?? 100)/100)
+                p.volume=Float(min(volume/100,1))
                 player=p;p.delegate=self;p.isMeteringEnabled=true
                 guard p.play() else{throw Problem("语音无法播放。")}
-                message="正在说话…"
+                engine=name;message=name+" · 正在朗读"
                 startMeter()
             }catch{if !Task.isCancelled {failed(error.localizedDescription)}}
         }
@@ -227,28 +217,17 @@ enum DragonSpeech {
         guard let player else{return}
         player.updateMeters()
         let energy=max(0,min(1,(player.averagePower(forChannel:0)+43)/33))
+        peak=max(peak,energy)
         owner.run("dragon.speak(\(energy))")
     }
     @objc private func closeLips(){owner.run("dragon.speak(0)")}
-    nonisolated func speechSynthesizer(_ synthesizer:AVSpeechSynthesizer,willSpeakRangeOfSpeechString characterRange:NSRange,utterance:AVSpeechUtterance){
-        Task{@MainActor in
-            guard self.utterance === utterance else{return}
-            self.articulate()
-        }
-    }
-    private func articulate(){
-        lips?.invalidate();owner.run("dragon.speak(0.46)")
-        lips=Timer.scheduledTimer(timeInterval:0.115,target:self,selector:#selector(closeLips),userInfo:nil,repeats:false)
-    }
-    nonisolated func speechSynthesizer(_ synthesizer:AVSpeechSynthesizer,didFinish utterance:AVSpeechUtterance){
-        Task{@MainActor in if self.utterance === utterance {self.done()} }
-    }
     nonisolated func audioPlayerDidFinishPlaying(_ player:AVAudioPlayer,successfully flag:Bool){
         Task{@MainActor in if self.player === player {if flag {self.done()} else {failed("播放中断。")}}}
     }
     private func done(){
-        meter?.invalidate();lips?.invalidate();closeLips();utterance=nil;player=nil
-        if !armed || demo {stop();return}
+        meter?.invalidate();closeLips();player=nil
+        if !armed {stop();return}
+        if demo {demo=false;listen(addressed:false);return}
         followup=true;message="可以继续问我。"
         let generation=serial
         DispatchQueue.main.asyncAfter(deadline:.now()+0.42){[weak self] in
@@ -273,34 +252,84 @@ struct VoiceSettings:View {
     @ObservedObject var model:Companion
     @State private var token=""
     @State private var status=""
+    private var mode:String {model.options.tts ?? DragonSpeech.defaultEngine}
+    private var account:String {
+        mode=="cosy" ? DragonSpeech.account(model.options.workspace ?? "",model.role.rawValue):DragonSpeech.speechAccount(model.options,model.role.rawValue)
+    }
+    private func option<T>(_ path:WritableKeyPath<Options,T?>,_ fallback:T)->Binding<T>{
+        Binding(get:{model.options[keyPath:path] ?? fallback},set:{model.options[keyPath:path]=$0})
+    }
+    private func slider(_ name:String,_ path:WritableKeyPath<Options,Double?>,_ range:ClosedRange<Double>)->some View{
+        let value=option(path,100)
+        return HStack {
+            Text(name)
+            Slider(value:value,in:range,step:5).labelsHidden()
+            Text("\(Int(value.wrappedValue))%").monospacedDigit().frame(width:47,alignment:.trailing)
+        }
+    }
     var body:some View{
-        Section("语音对话"){
-            Toggle("本次运行时，听到「小白龙」后回应",isOn:Binding(get:{unit.armed},set:{v in if v {unit.start(wake:true)} else {unit.stop()}}))
-                .disabled(unit.mode == .permission)
-            Text("本机识别普通话，唤醒后只发送问题文字。回答后 9 秒内可追问。说「结束对话」回到待命，「关闭语音」关闭麦克风。")
-                .font(.caption).foregroundStyle(.secondary)
-            Picker("朗读声音",selection:Binding(get:{model.options.tts ?? "mac"},set:{model.options.tts=$0})){
-                Text("Mac 系统语音").tag("mac");Text("百炼 · CosyVoice").tag("cosy")
+        Section(model.role.name+"的声音"){
+            Toggle("自动朗读回复",isOn:option(\.autoRead,false))
+                .onChange(of:model.options.autoRead){_,enabled in if enabled==false && unit.mode == .talking {unit.stop()}}
+            Picker("语音引擎",selection:option(\.tts,DragonSpeech.defaultEngine)){
+                Text("自动 · 优先 Edge").tag("auto")
+                Text("Edge · 免费在线").tag("edge")
+                Text("OpenAI / 兼容 API").tag("openai")
+                Text("百炼 · CosyVoice").tag("cosy")
+                Text("Mac 系统 · 离线").tag("mac")
             }
-            if model.options.tts=="cosy" {
-                Picker("音色",selection:Binding(get:{model.options.timbre ?? "longze_v2"},set:{model.options.timbre=$0})){
+            if mode=="edge" || mode=="auto" {
+                Picker("音色",selection:option(\.edgeVoice,DragonSpeech.defaultVoice)){
+                    ForEach(DragonSpeech.edgeVoices,id:\.0){voice in Text(voice.1).tag(voice.0)}
+                }
+                Text(mode=="auto" ? "优先使用免费微软神经语音，断网时自动切回 Mac 系统语音。":"免费微软神经语音，无需配置密钥。").font(.caption).foregroundStyle(.secondary)
+            }
+            if mode=="openai" {openAIFields}
+            if mode=="cosy" {
+                Picker("音色",selection:option(\.timbre,"longze_v2")){
                     ForEach(DragonSpeech.voices.keys.sorted(),id:\.self){key in Text(DragonSpeech.voices[key]!).tag(key)}
                 }
-                TextField("北京业务空间 ID",text:Binding(get:{model.options.workspace ?? ""},set:{model.options.workspace=$0;token="";status=""}),prompt:Text("旧版公共地址可留空"))
-                SecureField("百炼 API Key",text:$token,prompt:Text("已保存的密钥不回显"))
+                DisclosureGroup((model.options.workspace ?? "").isEmpty ? "专属接口（可选）":"专属接口（使用中）"){
+                    TextField("业务空间 ID",text:option(\.workspace,""),prompt:Text("留空使用公共接口"))
+                    Text("仅使用百炼北京专属地址时填写。").font(.caption).foregroundStyle(.secondary)
+                }
+                Text("使用阿里云百炼 CosyVoice 合成语音。").font(.caption).foregroundStyle(.secondary)
+            }
+            if mode=="cosy" || mode=="openai" {
+                SecureField("语音密钥",text:$token,prompt:Text("已保存的密钥不回显"))
                 HStack{Button("保存密钥"){save(token)}.disabled(token.isEmpty);Button("删除密钥"){save("")}}
-                Text("将待朗读的回复文字发送至阿里云百炼，按服务商用量计费。与对话 API 分开配置。").font(.caption).foregroundStyle(.secondary)
                 if !status.isEmpty {Text(status).font(.caption)}
             }
+            slider("音量",\.volume,0...200)
+            slider("语速",\.speed,80...120)
             HStack{
-                Button(unit.isOccupied ? "停止":"试听这句话"){if unit.isOccupied {unit.stop()}else{unit.preview()}}
-                Text(unit.message).lineLimit(2).font(.caption)
+                Button(unit.isOccupied ? "停止":"试听台词"){if unit.isOccupied {unit.stop()}else{unit.preview()}}
+                Text(unit.message.isEmpty ? "“"+model.role.greeting+"”":unit.message).lineLimit(2).font(.caption).foregroundStyle(.secondary)
+            }
+        }.onChange(of:account){_,_ in token="";status=""}
+        if model.role == .dragon {
+            Section("语音唤醒"){
+                Toggle("本次运行时，听到「小白龙」后回应",isOn:Binding(get:{unit.armed},set:{v in if v {unit.start(wake:true)} else {unit.stop()}}))
+                    .disabled(unit.mode == .permission)
+                Text("普通话在本机识别。回答后 9 秒内可追问，说「结束对话」回到待命，说「关闭语音」关闭麦克风。")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }
+    @ViewBuilder var openAIFields:some View{
+        TextField("根地址",text:option(\.speechRoot,""),prompt:Text(Service.standard.root))
+        Picker("模型",selection:option(\.speechModel,"gpt-4o-mini-tts")){
+            Text("gpt-4o-mini-tts").tag("gpt-4o-mini-tts");Text("tts-1").tag("tts-1")
+        }
+        Picker("音色",selection:option(\.speechVoice,"ash")){
+            ForEach(["ash","onyx","echo","coral","nova"],id:\.self){Text($0).tag($0)}
+        }
+        Text("支持 OpenAI 及兼容语音接口，默认复用 OpenAI 密钥，自定义地址可单独保存。").font(.caption).foregroundStyle(.secondary)
+    }
     func save(_ value:String){
+        if mode=="openai" && DragonSpeech.api(model.options).origin==nil {status="请填写 HTTPS 根地址。";return}
         do{
-            try Secrets.save(value.trimmingCharacters(in:.whitespacesAndNewlines),endpoint:DragonSpeech.account(model.options.workspace ?? ""))
+            try Secrets.save(value.trimmingCharacters(in:.whitespacesAndNewlines),endpoint:account)
             token="";status=value.isEmpty ? "已删除":"已保存到钥匙串"
         }catch{status=error.localizedDescription}
     }

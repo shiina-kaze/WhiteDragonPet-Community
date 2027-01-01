@@ -49,10 +49,10 @@ struct WorkstationSettings:View {
                     Toggle("只在有任务或待确认时显示",isOn:Binding(get:{model.options.onlyTasks==true},set:{model.options.onlyTasks=$0})).disabled(model.options.workDesk==false)
                 }
                 Button("打开 "+station.name){model.owner?.captain.openStation(station)}
-                Text(station.id==Workstation.codex.id ? "有任务时显示任务数，点击桌上的显示器可回到会话。":"根据应用启动和退出切换场景。只显示运行状态，点击桌上的显示器可切回应用。")
+                Text(station.id==Workstation.codex.id ? "运行任务时自动切到办公桌，点桌上的显示器可回到会话。":"打开对应应用时自动切到办公桌，点桌上的显示器可切回应用。")
                     .font(.caption).foregroundStyle(.secondary)
             }else{
-                Text("装好后再选应用即可。绑定只保存在这台 Mac。").font(.caption).foregroundStyle(.secondary)
+                Text("选择想关联的应用，打开它时伙伴会自动切到办公桌。").font(.caption).foregroundStyle(.secondary)
             }
         }
     }

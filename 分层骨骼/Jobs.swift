@@ -75,7 +75,7 @@ struct CodexTurn:Equatable {
         generation+=1;timer?.invalidate();timer=nil;last=nil;lastPoll = .max;active=[];loading=false
         label="Codex · 未启用"
         owner?.tray?.button?.title=""
-        owner?.tray?.button?.toolTip="桌伴小屋 · 双击聊天，右键切换动作"
+        owner?.tray?.button?.toolTip="桌伴工坊 · 双击聊天，右键切换动作"
     }
     @objc private func refresh(){
         guard !loading else{return}

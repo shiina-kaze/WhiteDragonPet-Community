@@ -11,6 +11,28 @@ export async function prepareTouch(rig) {
     maps.set(p.id,{width:img.width,height:img.height,data});
   }));
 }
+// Reuse the decoded hit maps. Alpha-weighted column centres follow the
+// actual lash curve even when the PNG has padding or a tilted outer corner.
+export function lidCurve({id,bounds:{x,y,w,h}}){
+  const {data,width,height}=maps.get(id);
+  const centers=[];
+  for(let i=0;i<width;i++){
+    let mass=0,moment=0;
+    for(let j=0;j<height;j++){
+      const a=data[4*(j*width+i)+3];
+      mass+=a;moment+=a*(j+.5);
+    }
+    if(mass)centers.push([i,y+h*moment/(mass*height)]);
+  }
+  if(!centers.length)throw Error(id+' is transparent');
+  const first=centers[0][0],span=centers.at(-1)[0]-first+1;
+  const curve=Array.from({length:span},(_,i)=>{
+    const samples=centers.filter(([col])=>Math.abs(col-first-i)<=2);
+    if(!samples.length)return centers.find(([col])=>col>first+i)[1];
+    return samples.reduce((sum,[,v])=>sum+v,0)/samples.length;
+  });
+  return {x:x+w*first/width,w:w*span/width,center:u=>curve[Math.max(0,Math.min(span-1,Math.floor(u*span)))]};
+}
 function intersect(part,x,y){
   const {deformedPositions:v,uvs,grid:{rows,cols}}=part;
   const tex=maps.get(part.meta.id);
@@ -33,7 +55,7 @@ function intersect(part,x,y){
     if(p)return p;
   }
 }
-export function pick(parts,x,y){
+export function pick(parts,bones,bindings,x,y){
   for(let i=parts.length-1;i>=0;i--){
     const p=parts[i],id=p.meta.id;
     if(id.startsWith('desk')||!p.meta.visible||p.liveOpacity<.15)continue;
@@ -41,25 +63,26 @@ export function pick(parts,x,y){
     if(!point)continue;
     const [u,v]=point;
     if(id.startsWith('tail'))return 'tail';
-    if((window.payload.id??window.payload.card?.id)==='claude' && window.payload.rig.version.startsWith('2.')){
-      if(/^(lace|bead)_/.test(id))return 'horn';
-      if(id.startsWith('wing_') || (id.startsWith('arm_') && v<615))return 'wing';
+    const bone=bindings[id].bone;
+    if(/^(lace|bead)_/.test(id))return bone==='head'?'horn':'charm';
+    if(id.startsWith('wing_'))return bone==='chest'?'hand':'wing';
+    if(id.startsWith('arm_')){
+      const side=id[4],shoulder=bones['shoulder'+side][2];
+      if(bindings['wing_'+side].bone==='shoulder'+side && v<shoulder+.45*(bones['elbow'+side][2]-shoulder))return 'wing';
     }
-    if(id.startsWith('wing'))return window.persona==='gemini'?'hand':'wing';
     if(id.startsWith('shoe'))return 'shoe';
     if(/^(hand|arm|forearm|cuff)/.test(id))return 'hand';
     if(/^(eye|mouth)/.test(id))return 'cheek';
     if(id==='head_hood'){
-      if(window.persona==='deepseek'){
-        if(v>226 && v<479 && (u<355 || u>695))return 'horn'
-      }else if(window.persona==='gemini'){
-        if(v<290 && (u<377 || u>651))return 'horn'
-      }else if(v<201 && ((u<436&&u>287)||(u>605&&u<778)))return 'horn';
-      if(u>380 && u<697 && v>352 && v<516)return 'cheek';
+      const {x,y,w,h}=p.meta.bounds;
+      const offset=Math.abs((u-x)/w-.5),height=(v-y)/h;
+      if((height<.33 && offset>.15)||(height<.8 && offset>.32))return 'horn';
+      const eyes=(bones.eyeL[2]+bones.eyeR[2])/2;
+      if(offset<.29 && v>eyes-.12*h && v<bones.jaw[2]+.09*h)return 'cheek';
       return 'head';
     }
     if(id==='hair_curl')return 'head';
-    if(/^(bead|pendant|lace)/.test(id))return 'charm';
+    if(id==='pendant')return 'charm';
     return 'body';
   }
   return null;

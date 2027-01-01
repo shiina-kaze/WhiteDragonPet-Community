@@ -19,9 +19,10 @@ struct DirectoryView:View {
             }else{
                 VStack(alignment:.leading,spacing:0) {
                     HStack(alignment:.center){
+                        Image(nsImage:NSImage(named:"PetStudio")!).resizable().frame(width:48,height:48)
                         VStack(alignment:.leading,spacing:4){
-                            Text("桌伴小屋").font(.system(size:26,weight:.bold))
-                            Text("\(root.roster.filter(\.onDesktop).count) 位在桌面上").foregroundStyle(grape).font(.callout)
+                            Text("桌伴工坊").font(.system(size:22,weight:.bold))
+                            Text("PetStudio · \(root.roster.filter(\.onDesktop).count) 位在桌面").foregroundStyle(grape).font(.caption)
                         }
                         Spacer()
                         if directory.publishing {ProgressView().controlSize(.small).help("正在上传角色包")}

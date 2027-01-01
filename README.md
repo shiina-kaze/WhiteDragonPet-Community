@@ -1,70 +1,67 @@
-# 桌伴小屋
+<p align="center"><img src="分层骨骼/AppIcon.png" width="116" alt="桌伴工坊图标，一只兔子探出电脑窗口"></p>
 
-小白龙、小基米、小肥鱼和小克住在同一张桌面上。你可以让小白龙留意 Codex，让小基米陪你听歌，再把小克拖到屏幕边上散步。四位伙伴各有自己的房间、对话记录和设置。
+# 桌伴工坊 · PetStudio
 
-[下载 Mac 2.6.2](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.6.2/DeskMates-2.6.2-arm64.dmg) · [下载 Windows 2.4.0](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.4.0/WhiteDragonPet-2.4.0-win-x64-Setup.exe) · [观看四人动作演示](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.6.2/DeskMates-preview.mp4) · [自己做角色](docs/角色制作.md)
+四位能聊天、会走跑的桌面伙伴，陪你听歌、看任务进度。也可以用内置工具，把自己的立绘做成第五位伙伴。
 
-![四位伙伴的实机画面。上排是听音室，下排是办公桌，从左到右依次为小白龙、小基米、小肥鱼和小克。](docs/cover.png)
+[下载 Mac 3.0.0 · Apple 芯片](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v3.0.0/PetStudio-arm64.dmg)　·　Windows 3.0.0 待发布　·　[角色制作指南](docs/角色制作.md)　·　[源码构建](分层骨骼/说明.md#构建与验证)
 
-## 第一次打开
+![Mac 3.0.0 实机画面。上排听音室，下排办公桌，从左到右是小白龙、小基米、小肥鱼和小克。](docs/cover.png)
 
-| 系统 | 安装与启动 |
+| 功能 | 可以做什么 |
 | --- | --- |
-| macOS 14 或更高版本，Apple 芯片 | 打开 DMG，把「桌伴小屋」拖到「应用程序」后启动。点击菜单栏的爪印可以找回通讯录。GitHub 下载包使用临时签名，尚未做 Apple 公证。 |
-| Windows 10 2004 或更新版本、Windows 11，x64 | 运行安装程序，按提示安装 WebView2。当前 Windows 安装包是三人版 2.4.0，在开始菜单里仍叫「小白龙 · 桌面伙伴」。双击系统托盘图标打开通讯录。 |
+| 四位伙伴 | 小白龙住在月窗书房，小基米住在观星台，小肥鱼住在海底舱，小克住在山间电台。每个人有独立的记忆、聊天和声音。 |
+| 2D 骨骼动作 | 42 张图层、33 个骨骼节点驱动走路、跑步、转身和挥手。点眼睛会单眼眨眼，拖动后松手会落地。 |
+| 听音室与办公桌 | 播放 Apple Music 时托腮听歌，工作时敲键盘。可跟随 Codex、Antigravity 或指定应用切换场景。 |
+| 多模型聊天 | 接入 OpenAI、Claude、Gemini、DeepSeek、通义千问、GLM 等，也能用本机 Codex。聊天、看图和连接测试自动累计用量与费用。 |
+| 语音配音 | 试听免费 Edge 中文神经语音、Mac 离线语音、OpenAI 兼容接口或百炼 CosyVoice，按角色调音量和语速。 |
+| 角色制作 | 内置 `$layered-pet-rig`，从立绘校准、拆层绑骨到同场试片、PSD 和导入包都能自己做。 |
 
-Mac 更新时先退出小屋，将新版拖回原来的「应用程序」文件夹，在访达选择「替换」。如之前装在个人的 ~/Applications，仍放回那里。原有角色 ID 和设置目录沿用。已有名单会保留，在通讯录打开小克右侧的开关即可请他出来。下文截图与四人操作以 Mac 2.6.2 为准。
+## 5 分钟上手
+
+1. **装好工坊。** 需要 Apple 芯片和 macOS 14 或更高版本。打开 `PetStudio-arm64.dmg`，把「桌伴工坊」拖到「应用程序」，推出安装盘后启动。应用未做 Apple 公证。旧版用户请先退出旧应用，安装到原来的应用程序目录，确认新版读取到记录后移除旧应用。原有角色、聊天和工作站沿用。
+2. **请伙伴出来。** 点击菜单栏的爪印，打开通讯录。右侧开关控制显示，点「集合」把伙伴叫回桌面。点击鞋子，或右键选「散步」，先体验动作，无需密钥。
+3. **试试房间。** 在通讯录底部选「听音室」或「办公桌」。切回「自动」恢复分工。小白龙跟随 Codex，小基米跟随 Antigravity。为小肥鱼、小克或导入角色选应用，请进入「齿轮 → 陪伴与记忆 → 专属工作站」。
+4. **开口聊天。** 点头像，输入「现在几点」试试本机指令。再点齿轮进入「用量与接口」，选服务商、保存密钥，从自动拉取的「语言模型」列表中选择模型并测试连接。列表旁的刷新按钮可重新获取。也可选「Codex · 本机登录」。点输入框旁的加号可以附图。
+5. **选声音。** 进入「语音配音」，选音色，点「试听台词」。打开「自动朗读回复」后，聊天回复优先于触碰台词。小白龙还支持麦克风唤醒和连续追问。
+
+<p align="center"><img src="docs/contacts.png" width="325" alt="四位伙伴的通讯录">　<img src="docs/import.png" width="325" alt="导入纸鸢后的五人通讯录"></p>
+
+![听歌、办公、自由活动的伙伴同时在桌面上](docs/stations.png)
+
+## 用量与声音
+
+<p align="center"><img src="docs/billing.png" width="325" alt="用量分时统计与每百万 Token 单价">　<img src="docs/voice.png" width="325" alt="按角色选择语音引擎、音色、音量与语速"></p>
+
+截图使用隔离的示例数据。统计可切换当前角色和全部角色。每小时预估按当前角色的聊天与看图频率、当前模型单价计算。输入、输出和缓存读取均可按人民币每百万 Token 编辑。未返回用量的请求和本机 Codex 单列估算次数。模型价格、阶梯计费和套餐额度以服务商账单为准。
+
+所有伙伴默认使用 Edge「云夏 · 少年音」。切换到「自动」后，Edge 连接失败时会改用 Mac 系统语音。在线引擎会收到朗读文字，选择 Mac 系统语音可离线朗读。自动朗读默认关闭，语音费用与模型对话分开。详见 [Mac 使用说明](分层骨骼/说明.md)。
+
+## 用 `$layered-pet-rig` 做自己的角色
+
+在菜单栏选择「爪印 → Codex 角色制作 → 启用」，然后在 Codex 新对话中输入下方需求。随应用安装的工具会一起更新。也可下载 [独立 Skill](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v3.0.0/layered-pet-rig.zip)。
+
+> 用 $layered-pet-rig 做一位雨后邮差。海盐绿短雨衣、橙色斜挎包，保留系列的短腿大鞋。先给我看全身立绘和比例校准图。等我选定后，再拆层绑骨，给我看四人同场和单人近景的走跑、折返、眨眼。最后做雨天邮局房间，交付分层 PSD、角色 ZIP 和离线预览。
+
+![四位伙伴的走路和挥手实机动作](docs/actions.png)
+
+先试导入也可以。下载 [纸鸢角色包](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v3.0.0/paper-crane.zip)，保留 ZIP，在「通讯录 → 导入」里核对作者和简介后点「添加伙伴」。纸鸢借用龙帽原画，演示独立台词与房间。[离线预览](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v3.0.0/paper-crane-preview.html)支持暂停、逐帧和镜像。
+
+### 工具与目录清单
+
+| 位置 | 用途 |
+| --- | --- |
+| [分层骨骼](分层骨骼/) | Swift 宿主、WebKit 播放器、模型接口、语音与用量模块。运行 `build.zsh` 构建，`package.zsh` 制作 DMG。 |
+| [cast](分层骨骼/cast/) · [room](分层骨骼/room/) | 角色设定、31 组事件台词、房间与设备素材。 |
+| [制作 Skill](skills/layered-pet-rig/SKILL.md) | `guide.py` 校准 16 项比例，`bind.py` 绑定骨骼，`reel.py` 同场试片，`review.py` 按帧复核。 |
+| [pet.py](skills/layered-pet-rig/scripts/pet.py) | 管理定稿、初始化工程、校验图层与隐私、打包角色、导出离线预览。 |
+| [图标源稿](分层骨骼/AppIcon.svg) | `node 分层骨骼/icon.mjs` 生成 1024 px PNG 和七档 Windows ICO，构建时生成 ICNS。 |
+
+[角色标准与复核](docs/角色标准与复核.md) · [动作验收表](skills/layered-pet-rig/references/acceptance.md) · [导出和投稿](CONTRIBUTING.md) · [发布文件与 SHA-256](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/tag/v3.0.0)
 
 
-## 用 Codex 制作角色
+## 致谢与开源许可（Acknowledgments & Licenses）
 
-Mac 版已经带上完整的角色制作工具。将小屋安装到「应用程序」并打开，在首次提示中点「启用」。在 Codex 新对话中输入 `$layered-pet-rig`，也可以从小屋的「爪印 → Codex 角色制作」复制示例指令。下次更新小屋，工具随之更新。
+**核心 2D 骨骼渲染引擎**　感谢 Misakago 开源的 [LangCore Live2D Studio](https://github.com/Misakago/langcore-live2d-studio)。桌伴工坊基于 `8a6bf9286dbd` 适配渲染器与清单解析，遵循 [GNU AGPL v3](LICENSE)，保留上游 [LICENSE](分层骨骼/vendor/langcore/LICENSE) 和 [NOTICE.md](分层骨骼/vendor/langcore/NOTICE.md)。
 
-选「稍后」也能正常使用桌宠。想启用、查看状态、断开或修复链接，请回到同一个菜单。独立安装过同名工具时，小屋保留原文件。详见[安装与迁移](docs/角色制作.md)。
-
-## 先试这三个动作
-
-1. **请伙伴出来。** 点通讯录右侧开关，点「集合」让已显示的伙伴回到屏幕底部。点头像进入聊天，点齿轮调整这个角色的行为。所有人都收起后，菜单栏爪印仍可打开通讯录。
-2. **让他走几步。** 点鞋可以走一小段，右键选「散步」让他来回走。拖住角色松手，看看他怎样落地。想停下时选「日常 · 自由活动」。
-3. **换到房间里。** 在通讯录下方选「听音室」或「办公桌」。也可以右键指定某一位伙伴进入房间。切回「自动」恢复分工。关闭场景时，音乐和工作应用继续运行。
-
-<p align="center"><img src="docs/contacts.png" alt="通讯录，四个角色各有设置、更多和显示开关" width="325">　<img src="docs/import.png" alt="导入示例角色纸鸢后的五人通讯录" width="325"></p>
-
-## 一边工作，一边听歌
-
-![三位伙伴同时工作、听歌和自由活动的实机画面](docs/stations.png)
-
-| 伙伴 | 房间 | 工作站 |
-| --- | --- | --- |
-| 小白龙 · ChatGPT | 月窗书房 | Codex，可显示任务和待确认状态 |
-| 小基米 · Gemini | 观星台 | Antigravity |
-| 小肥鱼 · DeepSeek | 海底舱 | 在齿轮中选择本机应用 |
-| 小克 · Claude | 山间电台 | 在齿轮中选择本机应用 |
-
-- 在「角色设置 → 专属工作站 → 选择应用」给可自选的角色指定应用。启动对应应用，伙伴会到桌前。点显示器可切回工作窗口。任务提醒只显示状态，授权操作由你确认。
-- 播放音乐后，空闲的伙伴会到听音室托腮听歌。点黑胶暂停或继续，点封面看歌曲信息。只有一位伙伴时，另一项任务会放到小窗。
-- 如果没有自动入座，先切到「自动」，检查角色是否正在手动散步、停靠、睡觉或处于安静模式，再看齿轮里的自动场景开关。
-
-## 聊天和本机功能
-
-桌面动作、房间预览和导入示例可以先试，不需要填写模型密钥。想聊天时，点头像进入对话，再进齿轮选择服务商和模型，按接口要求填写密钥。已有本机 Codex 登录的用户可以选择「Codex · 本机登录」。每位伙伴可单独设置。
-
-在 Mac 上可以试着输入「现在几点」「下一首」「散步」。语音唤醒词仍是「小白龙」。用到麦克风、音乐控制或「看前台窗口内容」时再按系统提示授权。看窗口功能使用本地文字识别。更多操作、权限和构建命令见 [Mac 使用说明](分层骨骼/说明.md)。
-
-## 添加第五位伙伴
-
-下载 [示例角色 paper-crane.zip](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.6.2/paper-crane.zip)，保留 ZIP。打开「通讯录 → 导入」，选择文件，核对简介和作者后点「添加伙伴」。纸鸢借用小白龙原画，演示独立人设和观星台房间。也可以下载 [离线预览](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.6.2/paper-crane-preview.html) 在浏览器里试动作。
-
-**想做自己的角色**，Mac 启用内置工具即可。其他平台可以单独下载 [layered-pet-rig.zip](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.6.2/layered-pet-rig.zip)。提供已选好的原图时，直接照图保留头身比，先看走跑和折返，再完成独立房间与台词。
-
-> 用 $layered-pet-rig 为桌伴小屋做一个原创少年角色。主题是雨后邮差。先找参考图，给我看一张全身立绘。我确认后再开始拆层、绑定和测试。
-
-## 四个人怎样转身
-
-散步或跑步时点「换个方向」，伙伴会收脚、换重心，再向另一侧走。小克的环尾会从背后换侧，落在行进方向的后方，卷发和胸口刺绣始终留在同一侧。四人共用走跑节奏。小克迈步时两只鞋尖朝向前进方向，短裤腰头随髋，裤边轻微起伏。
-
-[看四人双向折返](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.6.2/DeskMates-turns.mp4) · [看小克单人近景](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.6.2/Claude-gait.mp4) · [角色标准和历次问题复核](docs/角色标准与复核.md)
-
-![小克从左行到折返再到跑步，使用同一张脸。](docs/turn.png)
-
-[全部下载和 SHA-256](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/tag/v2.6.2) · [导出和投稿](CONTRIBUTING.md) · [制作 Skill 源码](skills/layered-pet-rig/SKILL.md) · [动作验收表](skills/layered-pet-rig/references/acceptance.md) · [引擎说明](分层骨骼/vendor/langcore/NOTICE.md)
+**产品灵感与交互参考**　感谢 B 站 UP 主 [小肥鱼今天也在搁浅](https://space.bilibili.com/3747598582156183) 的 [《正太小肥鱼桌宠beta版》（BV1Cemmz3EjN）](https://www.bilibili.com/video/BV1Cemmz3EjN)，为桌面陪伴、API 费用估算和语音朗读带来启发。更多第三方许可见 [NOTICE.md](NOTICE.md)。

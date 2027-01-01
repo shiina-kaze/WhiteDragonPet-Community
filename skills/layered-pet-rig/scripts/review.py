@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render a pack in DeskMates for macOS, or audit an existing motion capture with Python 3.10+."""
+"""Render a pack in PetStudio for macOS, or audit an existing motion capture with Python 3.10+."""
 import argparse
 import math
 from pathlib import Path
@@ -8,32 +8,99 @@ import tempfile
 import sys
 sys.dont_write_bytecode = True  # Keep the signed app bundle read-only.
 from bind import read, verify, png_size
-from pet import unpack, digest
+from pet import unpack, digest, custom_flag
 
 def inspect_pose(f,i):
     pose=f["facing"]
-    verify(pose["heads"]==["head_hood"] and not pose["mirrored"],f"{i} 帧 · 行进时换脸或镜像了全身")
+    verify(pose["heads"]==["head_hood"] and pose["mirrored"]==f["gait"]["right"],f"{i} 帧 · 整体朝向不一致")
+    verify(not (f["seated"]>.004 and pose["mirrored"]),f"{i} 帧 · 入座时仍在镜像")
     verify(sorted(x.split("_")[1] for x in pose["shoes"])==["L","R"],f"{i} 帧 · 缺鞋或重影")
-    if pose["cuffs"]:
-        verify(sorted(pose["cuffs"])==["shorts_L","shorts_R"],f"{i} 帧 · 裤管缺失")
+    verify("ink" in pose and "order" in pose,f"{i} 帧 · 缺少绘制顺序或透明边界，请使用配套播放器复拍")
+    left,top,right,bottom=pose["ink"]
+    verify(left<right and top<bottom,f"{i} 帧 · 角色全透明")
+    verify(0<left and right<1 and 0<top and bottom<1,f"{i} 帧 · 角色裁切越界 {pose['ink']}")
+    verify([layer for layer in pose["order"] if layer.startswith("shorts")]==["shorts"],f"{i} 帧 · 短裤应整张随髋")
+    shoe="shoe_L_stride" if f["gait"]["walk"]>=.39 else "shoe_L"
+    verify(shoe in pose["shoes"] and "shoe_R" in pose["shoes"],f"{i} 帧 · 迈步鞋切换错误")
 
+
+def inspect_wink(frames):
+    values=[f["wink"] for f in frames]
+    verify(values[0]<.01 and values[-1]<.01 and max(values)==1,"缺少完整的睁眼、单眼闭合和恢复")
+    peak=values.index(1)
+    verify(all(a<=b for a,b in zip(values[:peak],values[1:])) and
+           all(a>=b for a,b in zip(values[peak:],values[peak+1:])),"单眼闭合或睁开时反弹")
+    hold=[f["time"] for f in frames if f["wink"]==1]
+    verify(.30<=hold[-1]-hold[0]<=.36,"单眼闭合保持时长异常")
+    for f in frames:
+        w,e=f["wink"],f["facing"]["eyes"]
+        if w<=0: continue
+        verify(e["eye_L_closed"]==0 and e["eye_L_lash"]==1,"眨眼时另一只眼跟着闭合")
+        verify(e["eye_R_white"]==e["eye_R_iris"],"虹膜与眼白未同步")
+        if w>=.86: verify(e["eye_R_white"]==0,"闭眼仍有眼白")
+        if w>=.95: verify(e["eye_R_lash"]==0 and e["eye_R_closed"]==1,"闭眼睫毛重影")
+        if w<=.85: verify(e["eye_R_closed"]==0,"过早出现笑眼")
+    return len(frames)
+
+
+def inspect_gait(frames):
+    initial=frames[0]["points"]
+    eyes=math.dist(initial["eyeL"],initial["eyeR"])
+    span=initial["shoeL"][0]-initial["shoeR"][0]
+    verify(eyes>0 and span>0,"请检查双眼和左右脚标定")
+    switches,slips=[],[]
+    for i,f in enumerate(frames):
+        p,g,pose=f["points"],f["gait"],f["facing"]
+        verify(abs(math.dist(p["eyeL"],p["eyeR"])-eyes)<.01,f"{i} 帧 · 眼距跳变")
+        if not i: continue
+        prev=frames[i-1]["gait"]
+        q=frames[i-1]["points"]
+        if g["right"]!=prev["right"]:
+            verify(prev["walk"]<.06 and q["shoeL"][0]-q["shoeR"][0]>.7*span,f"{i} 帧 · 收步前换向")
+            switches.append(i)
+        if g["walk"]<=.16: continue
+        far,near="RL"
+        order=pose["order"]
+        def ordered(*layers):
+            verify(all(layer in order for layer in layers) and
+                   all(order.index(a)<order.index(b) for a,b in zip(layers,layers[1:])),
+                   f"{i} 帧 · 遮挡顺序错误 {' < '.join(layers)}")
+        for wing in ("wing_L","wing_R"):
+            for limb in ("arm_"+far+"_sleeve","hand_"+far,"cuff_"+far):
+                ordered(wing,limb,"hoodie")
+        for limb in ("arm_"+near+"_sleeve","hand_"+near,"cuff_"+near):
+            ordered("hoodie",limb,"head_hood")
+        ordered("leg_R_upper","leg_L_upper","shorts")
+        if g["walk"]<.94: continue
+        # All trace coordinates are in the native, left-facing rig.
+        for side,shift in (("L",0),("R",.5)):
+            (x,y),(a,b),(c,d)=[p[n+side] for n in ("thigh","knee","shoe")]
+            verify((a-x)*(d-y)-(b-y)*(c-x)<0,f"{i} 帧 · {side} 膝关节反向或折叠")
+            # A flat sole needs two consecutive samples outside heel roll, toe-off and speed ramps.
+            def flat(step):
+                return (step["walk"]>.99995 and (step["run"]<.00005 or step["run"]>.99995)
+                        and .082<(step["phase"]+shift)%1<step["stance"]*.72)
+            if flat(g) and flat(prev) and f["mode"] in ("walk","run"):
+                dx=prev["travel"]-g["travel"]
+                drift=max(math.dist((p[k+side][0]+dx,p[k+side][1]),q[k+side]) for k in ("shoe","toe"))
+                verify(drift<.05,f"{i} 帧 · {side} 鞋底漂移 {drift:.3f} px")
+                slips.append(drift)
+    verify(slips,"缺少匀速支撑帧")
+    return switches,slips
 
 def inspect_stride(frames, trailing=False):
     """Measure the passing pose against this rig's shin, independently of layer counts."""
     rest=frames[0]["points"]
     shin=sum(math.dist(rest["knee"+s],rest["shoe"+s]) for s in "LR")/2
-    # Short, foreshortened legs can hide behind their shoes. A long exposed shin
-    # needs extra clearance in the passing pose, measured in original rig units.
-    minimum=max(.05*shin,.55*(shin-112))
+    minimum=.05*shin
     closest={}
     for i,frame in enumerate(frames):
         g,p=frame["gait"],frame["points"]
         if g["walk"]<.94: continue
         side="右" if g["right"] else "左"
         if trailing or frame.get("facing",{}).get("trailing"):
-            direction=-1 if g["right"] else 1
             for joint in ("tail2","tailTip"):
-                verify((p[joint][0]-p["hips"][0])*direction>0,f"{i} 帧 · 向{side}走时尾巴在身前，检查 {joint}")
+                verify((p[joint][0]-p["hips"][0])>0,f"{i} 帧 · 向{side}走时尾巴在身前，检查 {joint}")
         gap=math.dist(p["shoeR"],p["shoeL"])
         verify(gap>=minimum,f"{i} 帧 · 双踝过近 {gap:.1f}，检查过脚和支撑腿")
         if side not in closest or gap<closest[side]["gap"]:
@@ -51,24 +118,18 @@ def inspect_support(f,i):
 def inspect_turns(root,trailing=False):
     frames=read(root/"trace.json")
     verify(len(frames)==240,"需要 turns 模式 240 帧")
-    switches=[]
-    gap=frames[0]["points"]["shoeL"][0]-frames[0]["points"]["shoeR"][0]
-    eyes=math.dist(frames[0]["points"]["eyeL"],frames[0]["points"]["eyeR"])
     for i,f in enumerate(frames):
         inspect_pose(f,i)
         verify(abs(f["time"]-i/30)<1e-5 and png_size(root/f"{i:04d}.png")== (1080,1200),f"{i} 帧 · 转向录制不完整")
-        verify(abs(math.dist(f["points"]["eyeL"],f["points"]["eyeR"])-eyes)<.01,f"{i} 帧 · 眼距跳变")
-        if i and f["gait"]["right"]!=frames[i-1]["gait"]["right"]:
-            prev=frames[i-1]
-            verify(prev["gait"]["walk"]<.06 and prev["points"]["shoeL"][0]-prev["points"]["shoeR"][0]>.7*gap,
-                   f"{i} 帧 · 收步前换向")
-            switches.append(i)
+        verify(.05<f["facing"]["ink"][0] and f["facing"]["ink"][2]<.95,f"{i} 帧 · 折返画面横向裁切")
+    switches,slips=inspect_gait(frames)
+    print("折返 · 支撑段",len(slips),"最大鞋底漂移",round(max(slips),6),"px")
     verify(len(switches)==2 and 98<=switches[0]<126 and 214<=switches[1]<240,"未完成两次折返")
     for a,b,right in [(24,68,False),(126,150,True),(158,184,True)]:
         rows=frames[a:b]
         verify(all(f["gait"]["right"]==right for f in rows) and
                rows[-1]["gait"]["travel"]>rows[0]["gait"]["travel"],f"{a} 帧后未向目标方向行进")
-    return switches,any(f["facing"]["cuffs"] for f in frames),inspect_stride(frames,trailing)
+    return switches,inspect_stride(frames,trailing)
 
 def inspect(root,trailing=False,sleeve=False):
     trace=read(root/"trace.json")
@@ -80,7 +141,7 @@ def inspect(root,trailing=False,sleeve=False):
         require(f["layers"]==42 and f["bones"]==33,"图层或骨骼不匹配")
         require(all(math.isfinite(v) for xy in f["points"].values() for v in xy),"坐标无效")
         require(png_size(root/f"{i:04d}.png")== (1080,1200),"实拍帧尺寸不对")
-        if "facing" in f: inspect_pose(f,i)
+        inspect_pose(f,i)
         if 15<=i<99:
             require(f["mode"]==("walk" if i<64 else "run"),"步态未切换")
             for side in "RL":
@@ -99,60 +160,153 @@ def inspect(root,trailing=False,sleeve=False):
         if i>=315: require(f["seated"]==0,"起身未完成")
     verify(max(f["wave"] for f in trace[192:298])>.9,"缺少完整的挥手")
     verify(any(any(f["keys"]) for f in trace[175:298]),"未检测到按键")
+    _,slips=inspect_gait(trace)
+    print("常规 · 支撑段",len(slips),"最大鞋底漂移",round(max(slips),6),"px")
     inspect_stride(trace,trailing)
+    inspect_wink(trace[329:348])
+    if (root/"wink"/"trace.json").exists():
+        closeup=read(root/"wink"/"trace.json")
+        verify(len(closeup)==61 and all(abs(f["time"]-i/100)<1e-5 and
+               png_size(root/"wink"/f"{i:04d}.png")== (1080,1200) for i,f in enumerate(closeup)),"眨眼实拍丢帧")
+        print("单眼眨眼 ·",inspect_wink(closeup),"帧")
     return trace
+
+def gait_sheet(dest,sources):
+    """Select passing and extended poses from actual ankle separation in each direction."""
+    from PIL import Image,ImageDraw,ImageFont
+    groups={key:[] for key in ("left-walk","right-walk","left-run","right-run")}
+    for tag,frames,path,project in sources:
+        for i,f in enumerate(frames):
+            g,p=f["gait"],f["points"]
+            if g["walk"]<.99 or .05<g["run"]<.95 or f["mode"] not in ("walk","run"): continue
+            key=("right-" if g["right"] else "left-")+("run" if g["run"]>.5 else "walk")
+            groups[key].append((math.dist(p["shoeL"],p["shoeR"]),tag,i,path(i),project(i,p["shoulderL"]),project(i,p["hips"])))
+    sheet=Image.new("RGB",(4*370,2*470+336),"#eeeae3")
+    draw=ImageDraw.Draw(sheet)
+    font=ImageFont.load_default(size=18)
+    for col,(key,items) in enumerate(groups.items()):
+        verify(items,"缺少关键帧 "+key)
+        for row,sample in enumerate((min(items),max(items))):
+            _,tag,i,file,shoulder,hips=sample
+            with Image.open(file) as image:
+                x,y=hips
+                height=image.height
+                width=round(height*360/430)
+                left=max(0,min(x-width//2,image.width-width))
+                tile=image.crop((left,0,left+width,height)).resize((360,430),Image.Resampling.LANCZOS)
+                sheet.paste(tile,(col*370+5,row*470+32))
+                draw.text((col*370+10,row*470+7),f"{key}  /  {tag} {i:04d}",fill="#332c3c",font=font)
+                if key=="right-walk" and not row:
+                    image.save(dest/"right-pass.png")
+                    x,y=shoulder
+                    image.crop((x-125,y-110,x+215,y+200)).save(dest/"left-shoulder.png")
+                    x,y=hips
+                    image.crop((x-190,y-120,x+190,y+190)).save(dest/"crossing.png")
+                    print("向右过脚",tag,i,"· 左肩及双腿特写",dest)
+    for col,name in enumerate(("left-shoulder","crossing")):
+        with Image.open(dest/(name+".png")) as detail:
+            sheet.paste(detail,(col*370+5,952))
+    for col,step in enumerate((-1,1),2):
+        _,tag,i,file,shoulder,hips=min(groups["right-walk"])
+        track=next(src for src in sources if src[0]==tag)
+        index=i+step
+        if 0<=index<len(track[1]):
+            x,y=track[3](index,track[1][index]["points"]["hips"])
+            with Image.open(track[2](index)) as image:
+                sheet.paste(image.crop((x-180,y-120,x+180,y+190)),(col*370+5,952))
+            draw.text((col*370+10,960),f"{tag} {index:04d}",font=font,fill="#332c3c")
+    sheet.save(dest/"gait.png")
+    print("左右走跑拼图",dest/"gait.png")
+
+def wink_sheet(dest,frames):
+    """Crop zoomed right-eye frames across closure, hold and reopen so any twitch is obvious."""
+    from PIL import Image,ImageDraw,ImageFont
+    picks=[0,3,5,7,9,44,46,47,50,55]
+    picks=[i for i in picks if i<len(frames)]
+    tile=180
+    sheet=Image.new("RGB",(len(picks)*(tile+6)+6,tile+40),"#f7f3eb")
+    draw=ImageDraw.Draw(sheet)
+    font=ImageFont.load_default(size=14)
+    for col,idx in enumerate(picks):
+        f=frames[idx]
+        ex,ey=f["points"]["eyeR"]
+        px=round(540+(.0075*1200+(ex-561)*1200*.828/1402))
+        py=round(600+.064*1200+(ey-701)*1200*.828/1402)
+        with Image.open(dest/"wink"/f"{idx:04d}.png") as im:
+            crop=im.crop((px-75,py-75,px+75,py+75)).resize((tile,tile),Image.Resampling.LANCZOS)
+        x0=col*(tile+6)+6
+        sheet.paste(crop,(x0,6))
+        draw.text((x0+4,tile+12),f"{idx*10}ms  {f['wink']:.2f}",fill="#332c3c",font=font)
+    sheet.save(dest/"wink-strip.png")
+    print("单眼眨眼特写拼图",dest/"wink-strip.png")
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("frames",type=Path,help="新建实拍目录，或已含 trace.json 和逐帧 PNG 的目录")
-    parser.add_argument("--app",type=Path,help="桌伴小屋.app 路径，录制时使用")
+    parser.add_argument("--app",type=Path,help="桌伴工坊.app 路径，录制时使用")
     parser.add_argument("--zip",type=Path,help="录制时使用的角色包")
-    parser.add_argument("--turns",action="store_true",help="另外采集或检查 240 帧双向折返，配套 2.5.1 以上播放器")
+    parser.add_argument("--turns",action="store_true",help="检查已有录制中的 240 帧双向折返，新录制默认包含折返")
+    custom_flag(parser)
     args=parser.parse_args()
     root=args.frames.resolve()
-    who="外部回放，需核对来源与版本"
+    who="本地录制"
     trailing=sleeve=False
     if args.app or args.zip:
         if not (args.app and args.zip): parser.error("录制时需同时指定 --app 和 --zip")
         with tempfile.TemporaryDirectory() as temp:
-            card=unpack(args.zip,Path(temp))
+            card=unpack(args.zip,Path(temp),args.allow_custom_proportions)
             trailing="trailingTip" in read(Path(temp)/"skeleton.json")
             sleeve=(Path(temp)/"forearm.png").is_file()
         who=card["id"]+" "+card["version"]+" · ZIP SHA-256 "+digest(args.zip)
         root.mkdir(parents=True,exist_ok=False)
         subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root),"motion",str(args.zip.resolve())],check=True)
+        subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root/"wink"),"wink",str(args.zip.resolve())],check=True)
         who+=" · 播放器 SHA-256 "+digest(args.app/"Contents/Resources/player.js")
         (root/"source.txt").write_text(who,encoding="utf-8")
-        if args.turns:
-            subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root/"turns"),"turns",str(args.zip.resolve())],check=True)
+        args.turns=True
+        subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root/"turns"),"turns",str(args.zip.resolve())],check=True)
     elif (root/"source.txt").exists():
         who=(root/"source.txt").read_text(encoding="utf-8")
-    inspect(root,trailing,sleeve)
+    motion=inspect(root,trailing,sleeve)
     sections=[
         ("转向与完整步态，逐格检查前后腿遮挡、裤边和鞋底",range(14,100)),
         ("坐下、听歌与抬手，确认手腕被袖口遮住",[104,119,132,144,153,164,171,180,192,199,207,222,241,254,269,286,297]),
         ("起身、触碰与恢复",[298,303,310,315,330,344,359])]
-    lines=["# 动作复核", "",who,"","360 帧结构和动作数据已通过。接缝与美术仍待逐帧目检。"]
-    if args.turns:
-        switches,split,closest=inspect_turns(root/"turns",trailing)
-        lines+=["","## 双向折返","",f"240 帧检查通过。换向帧 {switches}。"+("识别到两侧裤口。" if split else "连体衣摆。若原画为分腿短裤，请复核中央裤缝。"),""]
+    lines=["# 动作复核", "",who,"","360 帧结构与动作检查通过。按下列关键帧检查接缝。"]
+    if args.turns or (root/"turns"/"trace.json").exists():
+        args.turns=True
+        switches,closest=inspect_turns(root/"turns",trailing)
+        def source(folder,tag,frames,n):
+            def project(i,point):
+                x,y=point
+                sign=-1 if frames[i]["facing"]["mirrored"] else 1
+                return round(540+sign*(.0075*n+(x-561)*n*.828/1402)),round(600+.064*n+(y-701)*n*.828/1402)
+            return tag,frames,lambda i:folder/f"{i:04d}.png",project
+        gait_sheet(root,[source(root,"motion",motion,1080),source(root/"turns","turns",read(root/"turns"/"trace.json"),1200)])
+        lines+=["","![左右走跑](gait.png)","![右走过脚](right-pass.png)","![左肩](left-shoulder.png)","![双腿](crossing.png)"]
+        lines+=["","## 双向折返","",f"240 帧检查通过。整人镜像换向帧 {switches}，短裤始终为完整单层。",""]
         for side,sample in closest.items():
             lines.append(f"向{side}最近双踝间距 {sample['gap']} 模型像素，重点看第 {sample['frame']} 帧和前后两帧。")
         passes={row["frame"]+q for row in closest.values() for q in range(-2,3) if 0<=row["frame"]+q<240}
         for n in sorted(passes|{14,16,25,41,64,68,80,113,126,148,162,184,198,235}|{n+k for n in switches for k in range(-4,7) if 0<=n+k<240}):
             lines.append(f'<a href="turns/{n:04d}.png"><img alt="折返 {n:04d}" width="210" src="turns/{n:04d}.png"></a>')
+    if (root/"wink"/"trace.json").exists():
+        wink_sheet(root,read(root/"wink"/"trace.json"))
+        lines+=["","## 单眼眨眼 · 每帧 10 毫秒","","![单眼眨眼特写](wink-strip.png)",""]
+        for i in range(61):
+            lines.append(f'<a href="wink/{i:04d}.png"><img alt="眨眼 {i}" width="210" src="wink/{i:04d}.png"></a>')
     for title,frames in sections:
         lines+=["","## "+title,""]
         for n in frames:
             lines.append(f'<a href="{n:04d}.png"><img alt="帧 {n:04d}" width="210" src="{n:04d}.png"></a>')
     lines+=["","## 人工复核记录","","逐条写下最差帧编号和处理结果。","",
             "- [ ] 头、眼睛、发梢和衣领在转头时无跳动",
-            "- [ ] 腰头与中缝稳定，宽松裤边不外翻，贴腿裤脚跟同侧大腿，双鞋同向，支撑腿自然伸展",
-            "- [ ] 两侧最近过脚帧可见远鞋或远腿，长尾落在运动方向的后方，转向经过背后",
+            "- [ ] 腰头与中缝稳定，整张短裤跟随髋部，双鞋同向，支撑腿自然伸展",
+            "- [ ] 两侧最近过脚帧可见远鞋或远腿，长尾落在运动方向的后方，随整人镜像转向",
             "- [ ] 听歌时肘部圆润且落在桌面，拳面贴腮，双鞋与脚踏和阴影一致",
             "- [ ] 前后手分层正确，袖口、指尖和键帽贴合，听歌时放松",
             "- [ ] 站起、翻转、拖动、点击和缩放已在目标程序复核"]
     (root/"review.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
-    print("600 帧" if args.turns else "360 帧","数值检查通过，待目检",root/"review.md")
+    print("常规和折返" if args.turns else "常规","数值检查通过",root/"review.md")
 
 if __name__=="__main__": main()

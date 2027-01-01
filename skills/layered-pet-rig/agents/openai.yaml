@@ -1,4 +1,4 @@
 interface:
-  display_name: "桌伴小屋 · 角色制作"
-  short_description: "按选定立绘拆层绑骨，先做四人走跑转身与单人近景，再按需制作完整角色包"
-  default_prompt: "用 $layered-pet-rig 按我选定的立绘制作桌伴小屋角色，保留头身比，重新拆层绑骨，先给我看四人同场和单人近景的走路、跑步及转身。"
+  display_name: "桌伴工坊 · 角色制作"
+  short_description: "按定稿拆层绑骨，先看四人同场和单人近景，再制作角色包"
+  default_prompt: "用 $layered-pet-rig 把我选定的立绘做成桌伴工坊角色。保留头身比，重新拆层绑骨。先给我看走路、跑步和转身的四人同场试片及单人近景。"

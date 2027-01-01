@@ -56,12 +56,13 @@ struct Service:Identifiable,Equatable,Codable {
         }
     }
     var canUseDefaultKey:Bool {id==Service.standard.id && root==Service.standard.root && (wire == .responses || wire == .chat)}
-    func request(_ text:String,_ image:Data?,_ key:String) throws -> URLRequest {
-        guard let url=endpoint,!model.trimmingCharacters(in:.whitespaces).isEmpty else {throw Problem("请填写 HTTPS 接口根地址和模型 ID。")}
+    func request(_ text:String,_ image:Data?,_ key:String,system:String?=nil) throws -> URLRequest {
+        guard let url=endpoint,!model.trimmingCharacters(in:.whitespaces).isEmpty else {throw Problem("请填写 HTTPS 接口根地址，并选择语言模型。")}
         if key.isEmpty {throw Problem("请在陪伴设置中为「\(name)」保存 API 密钥。")}
         var req=URLRequest(url:url,timeoutInterval:90)
         req.httpMethod="POST";req.setValue("application/json",forHTTPHeaderField:"Content-Type")
         let data=image?.base64EncodedString()
+        let sys=system?.trimmingCharacters(in:.whitespacesAndNewlines) ?? ""
         var payload:[String:Any]=["model":model]
         switch wire {
         case .responses,.chat:
@@ -74,39 +75,49 @@ struct Service:Identifiable,Equatable,Codable {
                 else {parts.append(["type":"image_url","image_url":["url":picture]])}
             }
             let message:[String:Any]=["role":"user","content":official || image != nil ? parts as Any : text as Any]
-            if official {payload["store"]=false;payload["input"]=[message]}
-            else {payload["messages"]=[message]}
+            if official {
+                payload["store"]=false
+                if !sys.isEmpty {payload["instructions"]=sys}
+                payload["input"]=[message]
+            } else {
+                var messages:[[String:Any]]=[]
+                if !sys.isEmpty {messages.append(["role":"system","content":sys])}
+                messages.append(message)
+                payload["messages"]=messages
+            }
         case .anthropic:
             req.setValue(key,forHTTPHeaderField:"x-api-key");req.setValue("2023-06-01",forHTTPHeaderField:"anthropic-version")
             var parts:[[String:Any]]=[["type":"text","text":text]]
             if let data {parts.append(["type":"image","source":["type":"base64","media_type":"image/jpeg","data":data]])}
-            payload["max_tokens"]=1024;payload["messages"]=[["role":"user","content":parts] as [String:Any]]
+            payload["max_tokens"]=1024
+            if !sys.isEmpty {payload["system"]=sys}
+            payload["messages"]=[["role":"user","content":parts] as [String:Any]]
         case .gemini:
             req.setValue(key,forHTTPHeaderField:"x-goog-api-key")
             var parts:[[String:Any]]=[["text":text]]
             if let data {parts.append(["inline_data":["mime_type":"image/jpeg","data":data]])}
             payload=["contents":[["role":"user","parts":parts] as [String:Any]]]
+            if !sys.isEmpty {payload["systemInstruction"]=["parts":[["text":sys]]]}
         case .codex:throw Problem("本机登录不使用 API 地址。")
         }
         req.httpBody=try JSONSerialization.data(withJSONObject:payload)
         return req
     }
-    func parse(_ data:Data) throws -> String {
-        let body=try JSONSerialization.jsonObject(with:data) as? [String:Any]
+    func parse(_ body:[String:Any]) throws -> String {
         typealias Rows=[[String:Any]]
         var answer=[String]()
         switch wire {
         case .responses:
-            let outputs=body?["output"] as? Rows ?? []
+            let outputs=body["output"] as? Rows ?? []
             answer=outputs.flatMap{$0["content"] as? Rows ?? []}.compactMap{$0["text"] as? String}
         case .chat:
-            let m=(body?["choices"] as? Rows)?.first?["message"] as? [String:Any]
+            let m=(body["choices"] as? Rows)?.first?["message"] as? [String:Any]
             if let text=m?["content"] as? String {answer=[text]}
             else {answer=(m?["content"] as? Rows ?? []).compactMap{$0["text"] as? String}}
         case .gemini:
-            let content=(body?["candidates"] as? Rows)?.first?["content"] as? [String:Any]
+            let content=(body["candidates"] as? Rows)?.first?["content"] as? [String:Any]
             answer=(content?["parts"] as? Rows ?? []).filter{$0["thought"] as? Bool != true}.compactMap{$0["text"] as? String}
-        case .anthropic:answer=(body?["content"] as? Rows ?? []).filter{$0["type"] as? String=="text"}.compactMap{$0["text"] as? String}
+        case .anthropic:answer=(body["content"] as? Rows ?? []).filter{$0["type"] as? String=="text"}.compactMap{$0["text"] as? String}
         case .codex:break
         }
         guard !answer.isEmpty else {throw Problem("「\(name)」没有返回文字，请核对接口协议和模型能力。")}
@@ -122,11 +133,14 @@ struct Options: Codable, Equatable {
         get {services.first(where:{$0.id==selected})!}
         set {services[services.firstIndex(where:{$0.id==selected})!]=newValue}
     }
-    var nickname="哥哥"
+    var nickname="朋友"
     var memory="",history=true,quiet=false,wander=true,mouse=true
     var music=true,apps=true,screen=false
     var visionScope:String?
     var card:Bool?, codexEvents:Bool?, team:[String]?,visible:Bool?,workDesk:Bool?
+    var prices:[String:TokenPrice]?
+    var autoRead:Bool?,edgeVoice:String?,speechRoot:String?,speechModel:String?,speechVoice:String?
+    var volume:Double?,speed:Double?
     var tts:String?,workspace:String?,timbre:String?
     var station:Workstation?,onlyTasks:Bool?
     var idleSeconds=30.0

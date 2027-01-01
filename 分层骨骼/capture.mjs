@@ -10,6 +10,9 @@ export function capture(stage,joints,dragon) {
     const trace=dragon.seek(t,!film&&t===3.21);
     ctx.fillStyle=film?bg:t%2<1?'#eeeaf3':'#303144';
     ctx.fillRect(0,0,1080,n);
+    // drawImage reads the untransformed WebGL buffer, not its CSS mirror.
+    ctx.save();
+    if(trace.facing.mirrored){ctx.translate(canvas.width,0);ctx.scale(-1,1)}
     const k=n*.828/1402,scale=1-trace.ground.up/405;
     ctx.save();
     if(motion){ctx.translate(54,60);ctx.scale(.9,.9)}
@@ -22,6 +25,7 @@ export function capture(stage,joints,dragon) {
     if(motion || trace.room!=='none')ctx.drawImage(dragon.composited(),0,60,1080,1080);
     else ctx.drawImage(stage,-60,0,n,n);
     ctx.drawImage(joints,-60,0,n,n);
+    ctx.restore();
     return {trace,image:canvas.toDataURL('image/png').split(',')[1]};
   };
 }

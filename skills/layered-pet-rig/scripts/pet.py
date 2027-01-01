@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""DeskMates character workspace, packer and offline preview. Python 3.10+."""
-import argparse, base64, hashlib, shutil, json, math, re, tempfile, zipfile
+"""PetStudio character workspace, packer and offline preview. Python 3.10+."""
+import argparse, base64, hashlib, shutil, json, math, re, struct, tempfile, zipfile, zlib
 from pathlib import Path
 import sys
 sys.dont_write_bytecode = True  # Keep the signed app bundle read-only.
@@ -37,21 +37,189 @@ def artwork(path, size=None):
 def pack_files(folder):
     return FILES | {"forearm.png"} if (folder/"forearm.png").is_file() else FILES
 
-def validate(folder):
+def proportions(bones):
+    """Vertical distances in the registered canvas, checked separately for each leg."""
+    yield "hipsY",bones["hips"][2],925,985
+    for side in "RL":
+        for name,lo,hi in (("shoulder",585,650),("thigh",955,1015),("knee",1065,1125),("shoe",1180,1230)):
+            yield name+side+"Y",bones[name+side][2],lo,hi
+        ankle=bones["shoe"+side][2]
+        yield "thigh→shoe "+side,ankle-bones["thigh"+side][2],195,250
+        yield "knee→shoe "+side,ankle-bones["knee"+side][2],95,135
+
+def custom_flag(parser):
+    parser.add_argument("--allow-custom-proportions",action="store_true",help="旧包允许超出系列比例，仍检查骨架、图层和文件")
+
+LEAK_PATTERNS = (
+    re.compile(r"/" + r"Users/[^\s\"']+|C:\\" + r"Users\\[^\s\"']+"),
+    re.compile(r"\.env" + r"\.local|OPENAI_API_KEY|\bsk-[A-Za-z0-9_-]{16,}"),
+)
+
+def check_png_privacy(path):
+    """Fail if a packed PNG carries text metadata leaking local paths, keys or prompts."""
+    data = path.read_bytes()
+    pos = 8
+    while pos + 12 <= len(data):
+        length = struct.unpack(">I", data[pos:pos+4])[0]
+        ctype = data[pos+4:pos+8]
+        chunk = data[pos+8:pos+8+length]
+        pos += 12 + length
+        if ctype in (b"tEXt", b"iTXt", b"zTXt"):
+            text = ""
+            if ctype == b"zTXt" and b"\x00" in chunk:
+                key, rest = chunk.split(b"\x00", 1)
+                if len(rest) > 1:
+                    try: text = key.decode("latin1") + ":" + zlib.decompress(rest[1:]).decode("utf-8", "ignore")
+                    except zlib.error: text = key.decode("latin1")
+            else:
+                text = chunk.decode("utf-8", "ignore")
+            low = text.lower()
+            verify(not any(p.search(text) for p in LEAK_PATTERNS), f"{path.name} 包含本机路径或密钥元数据")
+            verify(not any(k in low for k in ("prompt", "parameters\x00", "workflow\x00")), f"{path.name} 包含绘图提示词或工作流元数据，请清除 PNG 文本块")
+
+def check_json_privacy(path):
+    text = path.read_text(encoding="utf-8")
+    verify(not any(p.search(text) for p in LEAK_PATTERNS), f"{path.name} 包含本机路径或密钥")
+
+def check_rig_geometry(folder, rig, bones):
+    """Static pixel-level checks for eye alignment, joint extensions, stride shoe and forearm."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return
+    parts_by_id = {p["id"]: p for p in rig["parts"]}
+    for side in "RL":
+        w_part, i_part = parts_by_id[f"eye_{side}_white"], parts_by_id[f"eye_{side}_iris"]
+        verify(i_part.get("clipBy") == w_part["id"], f"eye_{side}_iris 必须设置 clipBy = {w_part['id']}")
+        verify(w_part["zIndex"] + 1 == i_part["zIndex"], f"eye_{side}_white 必须紧邻 eye_{side}_iris 下方")
+
+    alpha_cache = {}
+    def layer(pid):
+        if pid not in alpha_cache:
+            p = parts_by_id[pid]
+            im = Image.open(folder / p["src"]).convert("RGBA").getchannel("A")
+            b = p["bounds"]
+            alpha_cache[pid] = (b["x"], b["y"], im.size[0], im.size[1], im.tobytes())
+        return alpha_cache[pid]
+
+    def alpha_at(pid, x, y):
+        X, Y, w, h, d = layer(pid)
+        u, v = int(x - X), int(y - Y)
+        return d[v * w + u] if 0 <= u < w and 0 <= v < h else 0
+
+    def disc(pid, cx, cy, r=12, th=128):
+        n = k = 0
+        for y in range(int(cy - r), int(cy + r) + 1):
+            for x in range(int(cx - r), int(cx + r) + 1):
+                if (x - cx) ** 2 + (y - cy) ** 2 <= r * r:
+                    n += 1
+                    if alpha_at(pid, x, y) >= th: k += 1
+        return k / n if n else 0.0
+
+    def opaque(pid, th=128):
+        X, Y, w, h, d = layer(pid)
+        return [(X + i % w, Y + i // w) for i, v in enumerate(d) if v >= th]
+
+    def hidden_rows(lower, cover, from_bottom=False, th=128):
+        X, Y, w, h, d = layer(lower)
+        rows = 0
+        started = False
+        seq = range(h - 1, -1, -1) if from_bottom else range(h)
+        for v in seq:
+            px = [X + u for u in range(w) if d[v * w + u] >= th]
+            if not px:
+                if started: break
+                continue
+            started = True
+            if sum(alpha_at(cover, x, Y + v) >= th for x in px) / len(px) < 0.9:
+                break
+            rows += 1
+        return rows
+
+    # 1. Eye closed-arc alignment & iris overlap (prevents wink vertical jump / clipping loss)
+    for side in "RL":
+        w_pts = opaque(f"eye_{side}_white")
+        i_pts = opaque(f"eye_{side}_iris")
+        c_pts = opaque(f"eye_{side}_closed")
+        verify(w_pts and i_pts and c_pts, f"eye_{side} 图层缺少有效不透明像素")
+        w_set = set(w_pts)
+        iris_in_white = sum(pt in w_set for pt in i_pts) / len(i_pts)
+        verify(iris_in_white >= 0.4, f"eye_{side}_iris 落入 eye_{side}_white 遮罩比例过低 ({iris_in_white:.0%})")
+        w_xs = [p[0] for p in w_pts]; w_ys = [p[1] for p in w_pts]
+        c_xs = [p[0] for p in c_pts]; c_ys = [p[1] for p in c_pts]
+        w_mid_y = sum(w_ys) / len(w_ys)
+        c_mid_y = sum(c_ys) / len(c_ys)
+        verify(abs(c_mid_y - w_mid_y) <= 28, f"eye_{side}_closed 中心 Y({c_mid_y:.1f}) 偏离 eye_{side}_white({w_mid_y:.1f}) 超过 28 px，单眼眨眼会跳动")
+        overlap_x = min(max(w_xs), max(c_xs)) - max(min(w_xs), min(c_xs))
+        verify(overlap_x >= (max(w_xs) - min(w_xs)) * 0.55, f"eye_{side}_closed 与 eye_{side}_white 水平错位")
+
+    # 2. Hidden joint extensions & pivot coverage (prevents tearing/gaps during walk, run & wave)
+    for side in "RL":
+        verify(hidden_rows(f"leg_{side}_upper", "shorts") >= 25, f"leg_{side}_upper 伸入 shorts 内部不足 25 px，迈步易露底")
+        verify(hidden_rows(f"leg_{side}_sock", f"shoe_{side}", from_bottom=True) >= 10, f"leg_{side}_sock 伸入 shoe_{side} 鞋口不足 10 px")
+        verify(hidden_rows(f"hand_{side}", f"cuff_{side}") >= 10, f"hand_{side} 与 cuff_{side} 交叠不足 10 px")
+        _, sx, sy = bones["shoulder" + side]
+        _, ex, ey = bones["elbow" + side]
+        verify(disc(f"arm_{side}_sleeve", sx, sy) >= 0.4, f"arm_{side}_sleeve 未覆盖肩关节 shoulder{side}")
+        verify(disc(f"arm_{side}_sleeve", ex, ey) >= 0.4, f"arm_{side}_sleeve 未覆盖肘关节 elbow{side}")
+        verify(disc(f"wing_{side}", sx, sy) >= 0.2, f"wing_{side} 未在肩腋处补底，抬臂易露空")
+
+    # 3. Tail root continuity
+    tr = set(opaque("tail_root")); tl = set(opaque("tail"))
+    body = set(opaque("shorts")) | set(opaque("hoodie"))
+    verify(len(tr & tl) >= 800 and len(tr & body) >= 800, "tail_root 必须同时与尾身和躯干重叠至少 800 px，防止断根")
+
+    # 4. Stride shoe anchor & ground-line alignment (prevents foot jump at move >= 0.39)
+    def shoe_metrics(pid, bone_name):
+        pts = opaque(pid)
+        verify(pts, f"{pid} 无不透明像素")
+        ys = [p[1] for p in pts]
+        top, sole = min(ys), max(ys) + 1
+        collar = [p[0] for p in pts if p[1] < top + (sole - top) * 0.15]
+        _, bx, by = bones[bone_name]
+        return top - by, sole - by, (sum(collar) / len(collar)) - bx, sole
+
+    r_top, r_sole, r_cx, _ = shoe_metrics("shoe_R", "shoeR")
+    s_top, s_sole, s_cx, s_ground = shoe_metrics("shoe_L_stride", "shoeL")
+    _, _, _, l_ground = shoe_metrics("shoe_L", "shoeL")
+    verify(abs(s_top - r_top) <= 10 and abs(s_sole - r_sole) <= 10 and abs(s_cx - r_cx) <= 12,
+           f"shoe_L_stride 相对 shoeL 偏移与 shoe_R 不一致，走路换鞋会跳位 (top:{s_top-r_top:+.1f} sole:{s_sole-r_sole:+.1f} collar:{s_cx-r_cx:+.1f})")
+    verify(abs(s_ground - l_ground) <= 12, f"shoe_L_stride 鞋底线({s_ground})与站立 shoe_L({l_ground})偏差超过 12 px")
+
+def check_forearm(path):
+    """Validate optional 312x492 rounded-elbow seated forearm registration."""
+    artwork(path, (312, 492))
+    check_png_privacy(path)
+    try:
+        from PIL import Image
+    except ImportError:
+        return
+    a = Image.open(path).convert("RGBA").getchannel("A")
+    box = a.point(lambda v: 255 if v >= 128 else 0).getbbox()
+    verify(box is not None, "forearm.png 全透明")
+    x0, y0, x1, y1 = box
+    verify(y0 >= 10, f"forearm.png 顶部透明留白不足 ({y0} px)，袖口上沿易裁切")
+    verify(a.getpixel((156, 40)) >= 128, "forearm.png 腕心 (156, 40) 缺少不透明袖口像素")
+    verify(445 <= y1 <= 486, f"forearm.png 圆肘底端 y={y1} 超出建议范围 445–486")
+    verify(abs((x0 + x1) / 2 - 156) <= 24, f"forearm.png 水平中心 {(x0+x1)/2:.1f} 偏离 156 超过 24 px")
+
+def validate(folder,allow_custom_proportions=False):
     card = read(folder/"manifest.json")
     valid_card(card)
     files=pack_files(folder)
     for f in files:
         p=folder/f
         verify(p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(folder.resolve()), "缺失或引用外部文件 "+f)
-    validate_model(folder)
+        if f.endswith(".json"): check_json_privacy(p)
+        elif f.endswith(".png"): check_png_privacy(p)
+    validate_model(folder,allow_custom_proportions)
     artwork(folder/"avatar.png",(1122,1402))
     for file in ("room.png","props.png"): artwork(folder/file,(1254,1254))
-    if "forearm.png" in files: artwork(folder/"forearm.png",(312,492))
+    if "forearm.png" in files: check_forearm(folder/"forearm.png")
     verify(sum((folder/f).stat().st_size for f in files)<=32*MB, "文件总量超过 32 MiB")
     return card
 
-def validate_model(folder):
+def validate_model(folder,allow_custom_proportions=False):
     """Same geometry contract before and after the room and dialogue are made."""
     rig = read(folder/"rig.json")
     verify({p["id"] for p in rig["parts"]}=={x["id"] for x in SPEC["layers"]} and all(p["zIndex"]==i for i,p in enumerate(rig["parts"])), "图层顺序不符")
@@ -64,14 +232,21 @@ def validate_model(folder):
         verify(0<=x<=1122 and 0<=y<=1402,"骨骼越界 "+k)
         if k.startswith(("elbow","wrist","knee","shoe")):
             verify(math.dist([x,y],spec["bones"][spec["bones"][k][0]][1:])>=5, "关节重合 "+k)
+    errors=[f"{name} = {value:.2f} px，要求 {lo}–{hi} px" for name,value,lo,hi in proportions(spec["bones"]) if not lo<=value<=hi]
+    if errors:
+        message="角色比例越界\n"+"\n".join(errors)
+        verify(allow_custom_proportions,message+"\n旧包可使用 --allow-custom-proportions")
+        print("按自定义比例放行 · "+message,file=sys.stderr)
     for layer in spec["layers"]:
         verify(max(layer["grid"])<=48,"网格过密 "+layer["id"])
         verify(all(isinstance(x,int) for x in layer["at"]) and 0<=layer.get("opacity",1)<=1,"裁图须为整数坐标，透明度范围为 0 至 1")
         if "blend" in layer: verify(1<=len(layer["blend"]["joints"])<=33, "混合关节数不符")
     for xy in spec["face"].values(): verify(0<=xy[0]<=1122 and 0<=xy[1]<=1402, "脸部坐标超出画布")
+    if not allow_custom_proportions:
+        check_rig_geometry(folder, rig, spec["bones"])
     build(spec,folder)
 
-def unpack(file, folder):
+def unpack(file, folder, allow_custom_proportions=False):
     verify(file.stat().st_size<=32*MB,"ZIP 超过 32 MiB")
     with zipfile.ZipFile(file) as z:
         entries=z.infolist()
@@ -83,17 +258,17 @@ def unpack(file, folder):
             dest=folder/f.filename
             dest.parent.mkdir(exist_ok=True,parents=True)
             dest.write_bytes(z.read(f))
-    return validate(folder)
+    return validate(folder,allow_custom_proportions)
 
-def export(folder, out):
-    card=validate(folder)
+def export(folder, out, allow_custom_proportions=False):
+    card=validate(folder,allow_custom_proportions)
     with zipfile.ZipFile(out,"x",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for f in sorted(pack_files(folder)):
             info=zipfile.ZipInfo(f)
             info.compress_type=zipfile.ZIP_DEFLATED
             info.external_attr=0o100644<<16
             z.writestr(info,(folder/f).read_bytes())
-    with tempfile.TemporaryDirectory() as temp: unpack(out,Path(temp))
+    with tempfile.TemporaryDirectory() as temp: unpack(out,Path(temp),allow_custom_proportions)
     print(card["name"],"→",out)
 
 def materialize(root, dest, card, recipe):
@@ -162,10 +337,12 @@ def main():
     pack=sub.add_parser("pack",help="按配方重建、检查并打包")
     pack.add_argument("folder",type=Path)
     pack.add_argument("zip",type=Path)
-    sub.add_parser("check").add_argument("zip",type=Path)
+    check=sub.add_parser("check")
+    check.add_argument("zip",type=Path)
     view=sub.add_parser("preview",help="导出可离线打开的播放器")
     view.add_argument("zip",type=Path)
     view.add_argument("html",type=Path)
+    for command in (new,edit,pack,check,view): custom_flag(command)
     args=parser.parse_args()
     if args.action=="match":
         target=digest(args.portrait)
@@ -205,7 +382,7 @@ def main():
             if args.action=="init":
                 state=approval(args.design)
                 verify(args.id not in ("dragon","gemini","deepseek","claude","white-dragon"),"请为新角色选择独立 id")
-            card=unpack(args.template,folder)
+            card=unpack(args.template,folder,args.allow_custom_proportions)
             if args.action=="init":
                 verify(args.id!=card["id"],"新角色不能沿用模板 ID")
                 state.update(starterText={k:card[k] for k in ("identity","greeting")},starterLines=card["lines"],
@@ -233,9 +410,9 @@ def main():
                 verify(not (args.folder/f).is_symlink(),"配置不能引用外部文件")
             check_design(args.folder)
             materialize(args.folder,folder,read(args.folder/"manifest.json"),read(args.folder/"recipe.json"))
-            export(folder,args.zip)
+            export(folder,args.zip,args.allow_custom_proportions)
         else:
-            card=unpack(args.zip,folder)
+            card=unpack(args.zip,folder,args.allow_custom_proportions)
             if args.action=="check": print(card["name"],card["version"],"OK"); return
             def png(f):
                 return "data:image/png;base64,"+base64.b64encode((folder/f).read_bytes()).decode()

@@ -25,8 +25,7 @@ extension Dragon {
         if paused || surface.dragging {return}
         if turnAt>0 && t>=turnAt {
             turnAt=0;right.toggle()
-            let turn = selected==6 ? "direction" : "heading"
-            run("dragon.\(turn)(\(right));dragon.play('\(modes[selected])')")
+            run("dragon.direction(\(right));dragon.play('\(modes[selected])')")
         }
         guard t-lastTick>=0.15 else{return}
         lastTick=t
@@ -165,7 +164,7 @@ extension Dragon {
                 nextScene=now
             } else {
                 model.options.screen=false
-                model.notice="请在系统设置的「隐私与安全性 → 屏幕与系统录音」中允许桌伴小屋，再重新开启。"
+                model.notice="请在系统设置的「隐私与安全性 → 屏幕与系统录音」中允许桌伴工坊，再重新开启。"
             }
         }
         tray?.menu=menu()

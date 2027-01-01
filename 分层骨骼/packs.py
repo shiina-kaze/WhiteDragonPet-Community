@@ -3,11 +3,14 @@ from pathlib import Path
 import shutil,sys,tempfile
 here = Path(__file__).resolve().parent
 out = here.parent / "验收/桌面伙伴"
-assets = out / ("桌伴小屋.build" if sys.platform=="darwin" else "桌伴小屋.app") / "Contents/Resources"
+assets = out / ("桌伴工坊.build" if sys.platform=="darwin" else "桌伴工坊.app") / "Contents/Resources"
 sys.path.insert(0,str(here.parent / "skills/layered-pet-rig/scripts"))
 import pet
 shutil.copyfile(pet.ASSETS/"dragon.json",assets/"contract.json")
-for name,room in [("dragon","atelier"),("gemini","observatory"),("deepseek","bathysphere"),("claude","harbor"),("paper-crane","observatory")]:
+# Existing releases with a custom skeleton opt in here. New packs use strict validation.
+for name,room,custom in [("dragon","atelier",False),("gemini","observatory",False),
+                         ("deepseek","bathysphere",False),("claude","harbor",False),
+                         ("paper-crane","observatory",False)]:
     card=pet.read(here/"cast"/(name+".json"))
     model=out/("小白龙.langcore/characters/white-dragon" if card["rigProfile"]=="dragon" else "伙伴/"+name)
     with tempfile.TemporaryDirectory() as tmp:
@@ -20,5 +23,5 @@ for name,room in [("dragon","atelier"),("gemini","observatory"),("deepseek","bat
             shutil.copyfile(model/"forearm.png",src/"forearm.png")
         pet.materialize(src,src/"pack",card,pet.layers_from(model))
         target=out/"纸鸢.zip" if name=="paper-crane" else assets/(name+".zip")
-        pet.export(src/"pack",src/"result.zip")
+        pet.export(src/"pack",src/"result.zip",allow_custom_proportions=custom)
         shutil.copyfile(src/"result.zip",target)

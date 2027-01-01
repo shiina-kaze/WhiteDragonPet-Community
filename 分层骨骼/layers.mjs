@@ -191,7 +191,7 @@ layer('hand_open','右手 · 展掌','body','wristR',()=>{
 
 const art=PNG.sync.read(fs.readFileSync(files[0]));
 writer.writeAvatar(art);
-const rig=writer.commit({modelName:id,version:'2.4.0',headPivot:[521,515],neckPivot:[528,565],
+const rig=writer.commit({modelName:id,version:'3.0.0',headPivot:[521,515],neckPivot:[528,565],
   eyeLCenter:[578,396],eyeRCenter:[438,429],mouthCenter:[517,475]});
 const merged=createCanvas(W,H), ctx=merged.getContext('2d');
 const layers=[];

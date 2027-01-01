@@ -12,7 +12,7 @@ case "$id" in
 esac
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-"$out/桌伴小屋.build/Contents/MacOS/Dragon" --capture "$work" rooms "$id"
+"$out/桌伴工坊.build/Contents/MacOS/Dragon" --capture "$work" rooms "$id"
 movie="$out/$name·听音室与办公桌.mp4"
 node --input-type=module - "$work/trace.json" "$out/$name·坐姿检查.json" <<'JS'
 import fs from 'node:fs';

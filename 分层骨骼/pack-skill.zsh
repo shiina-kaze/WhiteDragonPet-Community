@@ -9,15 +9,18 @@ skill="$work/layered-pet-rig"
 ditto skills/layered-pet-rig "$skill"
 dest="$skill/assets/engine"
 mkdir -p "$dest"
-cp 分层骨骼/*.{mjs,json} "$dest/"
-cp "$out/桌伴小屋.build/Contents/Resources/player.js" "$skill/assets/"
+for file in 分层骨骼/*.{mjs,json}; do
+    if [[ ${file:t} != icon.mjs ]]; then cp "$file" "$dest/"; fi
+done
+cp LICENSE NOTICE.md "$skill/"
+cp "$out/桌伴工坊.build/Contents/Resources/player.js" "$skill/assets/"
 cp "$out/纸鸢.zip" "$skill/assets/starter.zip"
 ditto 分层骨骼/cast "$dest/cast"
 ditto 分层骨骼/vendor "$dest/vendor"
 ditto 分层骨骼/room "$dest/room"
 if [[ -d 分层骨骼/伙伴原画 ]]; then ditto 分层骨骼/伙伴原画 "$dest/伙伴原画"; fi
 node skills/layered-pet-rig/scripts/build-reel.mjs 分层骨骼 "$skill/assets"
-python3 -B - "$work" "$out/桌伴小屋.build/Contents/Resources" <<'PYZIP'
+python3 -B - "$work" "$out/桌伴工坊.build/Contents/Resources" <<'PYZIP'
 from pathlib import Path
 import sys,zipfile
 root=Path(sys.argv[1])

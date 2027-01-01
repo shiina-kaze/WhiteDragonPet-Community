@@ -1,5 +1,4 @@
-import {fitTrousers} from './trousers.mjs';
-import {prepareTouch,pick} from './touch.mjs';
+import {prepareTouch,pick,lidCurve} from './touch.mjs';
 import {capture} from "./capture.mjs";
 import {Live2DWebGLRenderer} from 'studio/src/engine/webglRenderer.ts';
 import {parseRigManifest} from 'studio/src/characters/parseRig.ts';
@@ -10,8 +9,7 @@ const stage=document.querySelector('#stage'), joints=document.querySelector('#jo
 const manual=window.captureMode===true,host=window.webkit?.messageHandlers?.dragon;
 const identity=window.payload.id??window.payload.card?.id;
 const manifest=parseRigManifest(DRAGON_RIG,DRAGON_RIG.modelName);
-const player=new Player(DRAGON_SKIN,window.persona,identity==='claude'&&DRAGON_RIG.version==='1.0.1',
-  identity==='claude'&&DRAGON_RIG.version.startsWith('2.'));
+const player=new Player(DRAGON_SKIN,window.persona);
 // Extra poses live with the furniture. Do not change the 42-layer pack
 // contract or put another character's clothes on an imported avatar.
 const art=SEATED_ART;
@@ -34,13 +32,7 @@ const cfg={bangsShadow:{alpha:0,offsetY:0}};
 // UV grids, clipping, GL state and premultiplied-alpha compositing unchanged.
 class DragonRenderer extends Live2DWebGLRenderer{
   shouldDeformFrame(){return true}
-  deformPart(part){
-    if(part.meta.id.startsWith('desk')){room.skin(part,opts);return}
-    if(part.meta.nearArm && (player.move<=.04 || part.meta.nearArm!==(player.right?'R':'L'))){
-      part.liveOpacity=0;part.needsDeform=false;return
-    }
-    player.skin(part);
-  }
+  deformPart(part){if(part.meta.id.startsWith('desk')){room.skin(part,opts)}else player.skin(part)}
 }
 const renderer=new DragonRenderer(stage,{onContextRestored:()=>renderer.loadRig(manifest,cfg).catch(fail)});
 let skeleton=false,paused=false,ptr=null,hit=false,last=0;
@@ -57,7 +49,7 @@ function overlay(){
   for(const s of ['R','L'])chains.push(['hips','thigh'+s,'knee'+s,'shoe'+s,'toe'+s],
     ['chest','shoulder'+s,'elbow'+s,'wrist'+s,'hand'+s],
     ['chest','wing'+s,'fan'+s,'wingTip'+s],['cord'+s,'bead'+s],['eye'+s,'gaze','jaw']);
-  if(player.panda)chains.push(['chest','charm']);
+  chains.push([player.rest.charm[0],'charm']);
   for(const line of chains){
     const pts=line.map(n=>player.points[n]);
     ctx.beginPath();for(const [x,y] of pts)ctx.lineTo(x,y);
@@ -69,23 +61,22 @@ function overlay(){
     }
   }
 }
-let orderRight=false,walking=false,mirror=false,seated=false,requestedMirror=false;
+let walking=false,mirror=false,seated=false,requestedMirror=false;
 const localX=x=>mirror?innerWidth-x:x;
 function pickAt(x,y){
   const r=stage.getBoundingClientRect(),k=size();
-  return pick(renderer.parts,561+(localX(x)/r.width-(1+opts.panX)/2)*stage.width/k,
+  return pick(renderer.parts,player.rest,player.bindings,561+(localX(x)/r.width-(1+opts.panX)/2)*stage.width/k,
       701+(y/r.height-(1-opts.panY)/2)*stage.height/k);
 }
 function draw(){
   room.position(opts);
-  const turns=player.move>.04,atDesk=player.booth>.004;
+  const turns=player.move>.16,atDesk=player.booth>.004;
   const flip=requestedMirror && !atDesk;
   if(flip!==mirror){
     mirror=flip;
     for(const c of [stage,joints])c.style.transform=flip?'scaleX(-1)':'';
   }
-  if(turns!==walking || seated!==atDesk || orderRight!==player.right){
-    orderRight=player.right;
+  if(turns!==walking || seated!==atDesk){
     seated=atDesk;
     walking=turns;
     const layer=id=>manifest.parts.find(p=>p.id===id).zIndex;
@@ -100,17 +91,9 @@ function draw(){
         if(/^(lace_|bead_)/.test(meta.id))return 85;
       }
       if(!turns)return meta.id==='cuff_R'&&player.jacket ? layer('hand_open')+1:meta.zIndex;
-      const far=player.right?'L':'R',near=player.right?'R':'L';
-      const id=meta.id;
-      if(!player.looseShorts && id==='shorts_'+far)return layer('leg_L_sock')-.5;
-      if(/^(leg|shoe)_/.test(id)){
-        if(player.panda && id.startsWith('shoe_'+far))return layer(id.includes('lining')?'shoe_R_lining':'shoe_R');
-        if(meta.reverseBoot)return layer(id==='shoe_R_stride_walk'?'shoe_L_stride':'shoe_L_lining');
-        if(id==='shoe_L_stride')return meta.zIndex;
-        return layer(id.replace(/_([LR])/,(_,side)=>side===far?'_R':'_L'));
-      }
-      if(['arm_'+far+'_sleeve','hand_'+far,'cuff_'+far].includes(id))return layer('leg_R_upper')-.5;
-      if(meta.nearArm===near || id==='hand_'+near || id==='cuff_'+near)return layer('head_hood')-.5;
+      if(meta.id==='wing_L'||meta.id==='wing_R')return layer('leg_R_upper')-1;
+      if(['arm_R_sleeve','hand_R','cuff_R'].includes(meta.id))return layer('leg_R_upper')-.5;
+      if(['arm_L_sleeve','hand_L','cuff_L'].includes(meta.id))return layer('head_hood')-.5;
       return meta.zIndex;
     };
     renderer.parts.sort((a,b)=>z(a)-z(b)||a.meta.zIndex-b.meta.zIndex);
@@ -150,49 +133,17 @@ function fail(e){
   if(host)host.postMessage({error:window.problem});else console.error(e);
 }
 async function boot(){
-  // At the shoulder only the visible part of the original sleeve can
-  // pass in front of the vest. Mask it once in bind space, then animate
-  // it on the same arm bones. No translucent cross-fade over the strap.
-  const shirt=manifest.parts.find(p=>p.id==='hoodie'),cover=new Image();
-  cover.src=shirt.src;await cover.decode();
+  if(!window.reelMode || window.payload.art)await room.load();
+  await Promise.all([renderer.loadRig(manifest,cfg),prepareTouch(manifest)]);
+  player.lids={};
   for(const side of ['R','L']){
-    const arm=manifest.parts.find(p=>p.id==='arm_'+side+'_sleeve');
-    const img=new Image();img.src=arm.src;await img.decode();
-    const canvas=document.createElement('canvas');
-    canvas.width=img.width;canvas.height=img.height;
-    const ctx=canvas.getContext('2d'),b=arm.bounds;
-    ctx.drawImage(img,0,0);
-    const coat=shirt.bounds;
-    ctx.globalCompositeOperation='destination-out';
-    ctx.drawImage(cover,coat.x-b.x,coat.y-b.y,coat.w,coat.h);
-    const id=arm.id+'_front';
-    manifest.parts.push({...arm,id,name:id,src:canvas.toDataURL(),nearArm:side});
-    player.bindings[id]=player.bindings[arm.id];
+    const curve=kind=>lidCurve(manifest.parts.find(p=>p.id==='eye_'+side+'_'+kind));
+    player.lids[side]={closed:curve('closed'),open:curve('lash')};
   }
-  // Reuse the pack's own forward shoe on the other ankle when walking
-  // right. Keep the portrait and clothing fixed. The tail turns with the hips.
-  const ankle=side=>{
-    const b=manifest.parts.find(p=>p.id==='leg_'+side+'_sock').bounds;
-    return b.x+b.w/2
-  };
-  const ankleAxis=player.panda?player.rest.shoeR[1]+player.rest.shoeL[1]:ankle('R')+ankle('L');
-  for(const type of ['stride','lining']){
-    const part=manifest.parts.find(p=>p.id==='shoe_L_'+type),id='shoe_R_'+type+'_walk';
-    const img=new Image();img.src=part.src;await img.decode();
-    const canvas=document.createElement('canvas');
-    canvas.width=img.width;canvas.height=img.height;
-    const ctx=canvas.getContext('2d');ctx.translate(img.width,0);ctx.scale(-1,1);ctx.drawImage(img,0,0);
-    const b=part.bounds,[,,ly]=player.rest.shoeL,[,,ry]=player.rest.shoeR;
-    manifest.parts.push({...part,id,name:id,reverseBoot:true,src:canvas.toDataURL(),
-      bounds:{...b,x:ankleAxis-b.x-b.w,y:b.y-ly+ry}});
-    player.bindings[id]={bone:'shoeR'}
-  }
-  await Promise.all([room.load(),fitTrousers(manifest,player)]);
-  await Promise.all([renderer.loadRig(manifest,cfg), prepareTouch(manifest)]);
   draw();
   window.dragon={
     play(mode){player.choose(mode);paused=false},
-    heading(right){player.nextRight=right!==requestedMirror},
+    heading(right){window.dragon.direction(right)},
     direction(right){
       requestedMirror=right;
       if(player.booth<.004) draw();
@@ -223,20 +174,34 @@ async function boot(){
       paused=false;
     },
     get status(){return {hands:['R','L'].map(side=>player.handPose(side)),cover:!!room.img,station:room.data.station??"",mode:player.current,time:player.time,layers:DRAGON_RIG.parts.length,room:player.desk,seated:player.booth,wave:player.wave,hx:player.hx,hy:player.hy,keys:player.tapKeys,keyColumns:player.keyPose.map(k=>k?.column??-1),request:player.request,
-      bones:Object.keys(player.rest).length,points:player.points,gait:player.gait,depth:player.depth,ground:player.ground,blink:player.shut,smile:player.smile,listening:player.music}},
+      bones:Object.keys(player.rest).length,points:player.points,gait:{...player.gait,right:mirror},depth:player.depth,ground:player.ground,blink:player.shut,wink:player.wink,smile:player.smile,listening:player.music}},
   };
   if(manual){
+    // Inspect alpha before a backdrop or desk can hide an empty or clipped capture.
+    const sample=document.createElement('canvas'),n=256;
+    sample.width=sample.height=n;
+    const ctx=sample.getContext('2d',{willReadFrequently:true});
+    function inkBounds(){
+      ctx.clearRect(0,0,n,n);
+      ctx.drawImage(stage,0,0,n,n);
+      const {data}=ctx.getImageData(0,0,n,n);
+      let left=n,top=n,right=-1,bottom=-1;
+      for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(data[4*(y*n+x)+3]>=32){
+        left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y)
+      }
+      return [left/n,top/n,(right+1)/n,(bottom+1)/n]
+    }
     window.dragon.seek=(t,bones=false)=>{
       if(t<player.time-.0001)throw Error('Capture times must increase');
       advance(t-player.time);skeleton=bones;draw();if(!bones)overlay();
       const status=window.dragon.status;
       const visible=renderer.parts.filter(p=>p.liveOpacity>.5).map(p=>p.meta.id);
-      status.facing={mirrored:mirror,forearms:visible.filter(id=>id.startsWith('forearm_')),trailing:!!player.tailTip,heads:visible.filter(id=>id.startsWith('head_')),
+      status.facing={ink:inkBounds(),order:visible,mirrored:stage.style.transform==='scaleX(-1)',forearms:visible.filter(id=>id.startsWith('forearm_')),trailing:!!player.tailTip,heads:visible.filter(id=>id.startsWith('head_')),
         shoes:visible.filter(id=>/^shoe_[LR]($|_stride)/.test(id)),
-        cuffs:visible.filter(id=>id.startsWith('shorts_'))};
+        eyes:Object.fromEntries(renderer.parts.filter(p=>p.meta.id.startsWith('eye_')).map(p=>[p.meta.id,p.liveOpacity]))};
       return status;
     };
-    capture(stage,joints,window.dragon);
+    if(!window.reelMode)capture(stage,joints,window.dragon);
   }else if(window.probeMode){
     window.dragon.probeStep=advance;
     window.dragon.probeHit=(u,v)=>room.hit(innerWidth*u/1000,innerHeight*v/1000);
@@ -245,7 +210,12 @@ async function boot(){
       const previous=player.travel;advance(seconds);draw();
       const v=player.travel-previous;
       if(v>0)host.postMessage({travel:v*innerHeight*opts.zoom/1402});
-      return (player.booth>.004?room.composite():stage).toDataURL('image/png').split(',')[1];
+      let image=player.booth>.004?room.composite():stage;
+      if(mirror){
+        image=document.createElement('canvas');image.width=stage.width;image.height=stage.height;
+        const ctx=image.getContext('2d');ctx.setTransform(-1,0,0,1,image.width,0);ctx.drawImage(stage,0,0);
+      }
+      return image.toDataURL('image/png').split(',')[1];
     };
   }else requestAnimationFrame(animate);
   if(host)host.postMessage({ready:true});

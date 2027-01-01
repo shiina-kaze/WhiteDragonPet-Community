@@ -29,7 +29,7 @@ struct CreatorSkill {
             if url==slot,attrs[.type] as? FileAttributeType == .typeSymbolicLink {
                 let old=try fm.destinationOfSymbolicLink(atPath:url.path)
                 if old==target.path {return .linked}
-                if locations.contains(where:{$0.appendingPathComponent("桌伴小屋.app/"+Self.relative).path==old}),
+                if locations.contains(where:{dir in ["桌伴工坊","桌伴小屋"].contains{dir.appendingPathComponent($0+".app/"+Self.relative).path==old}}),
                    !fm.fileExists(atPath:old) {return .moved}
             }
             return .custom(url)
@@ -37,9 +37,9 @@ struct CreatorSkill {
         return .available
     }
     func connect() throws {
-        guard installed else {throw Problem("请先把桌伴小屋拖到「应用程序」并从那里打开。")}
+        guard installed else {throw Problem("请先把桌伴工坊拖到「应用程序」并从那里打开。")}
         for item in ["SKILL.md","scripts/pet.py","scripts/reel.py","assets/starter.zip","assets/player.js","assets/gait.js","assets/peers.json"] {
-            guard fm.isReadableFile(atPath:target.appendingPathComponent(item).path) else {throw Problem("内置制作工具缺少 "+item+"，请使用完整的桌伴小屋安装包。")}
+            guard fm.isReadableFile(atPath:target.appendingPathComponent(item).path) else {throw Problem("内置制作工具缺少 "+item+"，请使用完整的桌伴工坊安装包。")}
         }
         switch try state(){
         case .linked:return
@@ -65,33 +65,33 @@ extension Dragon {
             if firstRun,case .custom=state {return}
             let dialog=NSAlert()
             if !skill.installed {
-                packNotice("请先安装桌伴小屋","将小屋拖入「应用程序」后再打开，从爪印菜单启用角色制作。")
+                packNotice("请先安装桌伴工坊","将工坊拖入「应用程序」后再打开，从爪印菜单启用角色制作。")
                 return
             }
             switch state {
             case .linked:
                 dialog.messageText="Codex 角色制作已启用"
-                dialog.informativeText="在 Codex 新对话中输入 $layered-pet-rig 就能开始。若找不到，请重启 Codex。原位更新小屋时，制作工具会一起更新。"
+                dialog.informativeText="在 Codex 新对话中输入 $layered-pet-rig 就能开始。若找不到，请重启 Codex。原位更新工坊时，制作工具会一起更新。"
                 dialog.addButton(withTitle:"复制示例指令")
                 dialog.addButton(withTitle:"关闭")
                 dialog.addButton(withTitle:"断开链接")
                 let response=dialog.runModal()
                 if response == .alertFirstButtonReturn {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString("用 $layered-pet-rig 给桌伴小屋做一位新伙伴。先看全身立绘，定稿后给我看四人同场走路、跑步和转身。",forType:.string)
+                    NSPasteboard.general.setString("用 $layered-pet-rig 给桌伴工坊做一位新伙伴。先看全身立绘，定稿后给我看四人同场走路、跑步和转身。",forType:.string)
                 } else if response == .alertThirdButtonReturn {
                     try skill.disconnect()
                     defaults.set(true,forKey:key)
                 }
             case .custom(let url):
                 dialog.messageText="已保留独立安装的同名 Skill"
-                dialog.informativeText="小屋不会覆盖或重复安装。如果想随小屋更新，请先把这个文件夹移出技能目录，再回到爪印菜单启用。\n\n"+url.path
+                dialog.informativeText="工坊不会覆盖或重复安装。如果想随工坊更新，请先把这个文件夹移出技能目录，再回到爪印菜单启用。\n\n"+url.path
                 dialog.addButton(withTitle:"在访达中显示")
                 dialog.addButton(withTitle:"关闭")
                 if dialog.runModal() == .alertFirstButtonReturn {NSWorkspace.shared.activateFileViewerSelecting([url])}
             case .available,.moved:
                 dialog.messageText=state == .moved ? "重新连接 Codex 角色制作？":"启用 Codex 角色制作？"
-                dialog.informativeText="在 ~/.agents/skills 中创建一个指向小屋内置工具的链接。以后在 Codex 中输入 $layered-pet-rig 就能制作角色，更新小屋时一起更新。也可以稍后在爪印菜单中启用。"
+                dialog.informativeText="在 ~/.agents/skills 中创建一个指向工坊内置工具的链接。以后在 Codex 中输入 $layered-pet-rig 就能制作角色，更新工坊时一起更新。也可以稍后在爪印菜单中启用。"
                 dialog.addButton(withTitle:state == .moved ? "修复链接":"启用")
                 dialog.addButton(withTitle:"稍后")
                 if dialog.runModal() == .alertFirstButtonReturn {try skill.connect()}

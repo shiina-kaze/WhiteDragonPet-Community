@@ -5,7 +5,7 @@ import WebKit
 extension Dragon {
     func checkCreatorSkill() throws {
         let fm=FileManager.default,root=output!.appendingPathComponent("SkillTest-"+UUID().uuidString)
-        let testApp=root.appendingPathComponent("Applications/桌伴小屋.app")
+        let testApp=root.appendingPathComponent("Applications/桌伴工坊.app")
         let link=CreatorSkill(home:root,app:testApp)
         try fm.createDirectory(at:link.target.deletingLastPathComponent(),withIntermediateDirectories:true)
         defer {try? fm.removeItem(at:root)}
@@ -99,6 +99,8 @@ extension Dragon {
                 print("PASS gaze, max horizontal rate \(swing[0]), max weight \(swing[1])")
                 try checkListening()
                 try checkSpeech()
+                try checkUsage(output)
+                try await checkVoices()
                 try checkJobs()
                 track(true,"微风吹过的唱片店 · 一段很长很长的曲名","小白龙和朋友们",108,nil,announce:false,album:"窗边的晚风",year:2026,number:2,total:9,duration:246)
                 showRecord(force:true)
@@ -145,6 +147,7 @@ extension Dragon {
                 play(1)
                 if !NSScreen.screens.contains(where:{$0.visibleFrame.contains(bubble.frame)}) {throw Problem("气泡越界")}
                 try checkProviders()
+                try await checkModelCatalog()
                 openChat()
                 try await snapshot("对话",chat!)
                 model.input="现在几点";model.ask()
@@ -154,7 +157,20 @@ extension Dragon {
                 guard Companion.split("[挥手] 测试").0=="wave" else{throw Problem("表情解析失败")}
                 try await snapshot("消息",chat!)
                 model.settings=true
+                // Isolated demonstration data, never written to the user's ledger.
+                usage.record(TokenUsage(input:14200,output:1050,cached:4800),role:role.rawValue,price:model.options.price,kind:.chat)
+                usage.record(TokenUsage(input:200,output:8,estimated:true),role:role.rawValue,price:model.options.price,kind:.test)
+                chat!.setContentSize(NSSize(width:428,height:810))
+                chat!.orderFrontRegardless()
                 try await snapshot("设置",chat!)
+                chat!.setContentSize(NSSize(width:428,height:660))
+                model.settingsPage=1
+                try await snapshot("语音配音",chat!)
+                let previousEngine=model.options.tts
+                model.options.tts="cosy"
+                try await snapshot("百炼配音",chat!)
+                model.options.tts=previousEngine
+                model.settingsPage=0
                 model.options.services.append(Service.templates[2])
                 model.options.selected=Service.templates[2].id
                 try await snapshot("添加接口",chat!)
@@ -192,10 +208,44 @@ extension Dragon {
             }catch{stop(String(describing:error))}
         }
     }
+    func checkMirror() async throws {
+        let valid=try await web.evaluateJavaScript("""
+          (()=>{
+            const d=dragon,k=innerHeight*.828/1402;
+            d.play('idle');d.room({kind:'none'});d.rest(false,false);d.music(0);d.unfollow();d.direction(false);d.sample(1.5);
+            const [u,v]=d.status.points.eyeR,x=innerWidth*.5075+(u-561)*k,y=innerHeight*.564+(v-701)*k;
+            if(d.pickAt(x,y)!=='cheek')return '正向眼睛未命中';
+            d.direction(true);
+            if(d.pickAt(innerWidth-x,y)!=='cheek')return '镜像眼睛未命中';
+            d.tap(innerWidth-x,y);d.probeStep(.1);
+            const {wink,blink}=d.status;
+            const before=d.status.points.hips[0];
+            d.cursor(innerWidth,.4*innerHeight,true);d.carry(true,1);d.probeStep(.18);
+            const pull=d.status.points.hips[0]-before;
+            d.probeStep(.72);
+            const gaze=d.status.hx;
+            d.carry(false,0);d.unfollow();d.probeStep(.7);
+            d.room({kind:'listen'});d.sample(1.2);
+            const seated=!d.status.gait.right && d.status.seated===1;
+            d.room({kind:'none'});d.sample(.6);
+            const restored=d.status.gait.right;
+            d.direction(false);
+            return wink===1 && blink<.001 && gaze<0 && pull<0 && seated && restored?'OK':JSON.stringify({wink,blink,gaze,pull,seated,restored});
+          })()
+          """) as! String
+        guard valid=="OK" else {throw Problem(role.name+" 镜像检查失败 "+valid)}
+        print("PASS",role.name,"mirrored eye tap, wink, gaze, pull and desk reset")
+    }
     func checkGuests() async throws{
         restoreTeam()
+        guard roster.allSatisfy({$0.scale==0 && $0.panel.frame.size==NSSize(width:290,height:290)}) else{
+            throw Problem("启动时未统一使用小号")
+        }
+        print("PASS small startup size on all four panels (290 × 290 pt)")
         showContacts()
+        chat!.setContentSize(NSSize(width:428,height:750))
         try await snapshot("通讯录",chat!)
+        chat!.orderOut(nil)
         for _ in 0..<100 where !companions.values.allSatisfy(\.ready) {
             try await Task.sleep(nanoseconds:70_000_000)
         }
@@ -217,7 +267,7 @@ extension Dragon {
             """) as! [String]
             let required:Set<String>=["head","horn","cheek","hand","body","charm","shoe","tail"]
             guard required.isSubset(of:zones) else{throw Problem(role.name+"触碰缺失 "+required.subtracting(zones).joined(separator:","))}
-            guard zones.contains("wing") == (role == .deepseek || role == .claude) else{throw Problem("肩部或鲸鳍响应错误")}
+            guard zones.contains("wing") == (role == .deepseek) else{throw Problem("肩部或鲸鳍响应错误")}
             print("PASS",role.name,zones)
             try await guest.pose(role.name+"·挥手","dragon.react('wave');dragon.sample(1.35)")
             _=try await guest.web.evaluateJavaScript("dragon.probeStep(2.4)")
@@ -258,6 +308,7 @@ extension Dragon {
         try await checkWorkstations()
         setVisible(companions[.claude]!,true)
         if CommandLine.arguments.count>3 {try await checkPack(URL(fileURLWithPath:CommandLine.arguments[3]))}
+        for pet in [self]+Array(companions.values) {try await pet.checkMirror()}
         for member in companions.values {member.dispose()}
         companions.removeAll()
         print("PASS 4 rigs, independent API profiles, chat and preference memory")
@@ -428,6 +479,7 @@ extension Dragon {
         guest.output=output
         guest.model.input="记住：角色隔离";guest.model.ask()
         guard guest.model.options.memory=="角色隔离",model.options.memory=="我喜欢蓝色" else{throw Problem("新角色与旧角色记忆串用")}
+        chat!.setContentSize(NSSize(width:428,height:830))
         showContacts();try await snapshot("导入角色",chat!)
         guest.openChat();try await snapshot("导入角色·聊天",chat!)
         for mode in ["idle","walk","run","fly","wave"] {
@@ -492,13 +544,13 @@ private func checkProviders() throws {
         if service.model.isEmpty {service.model="test-model"}
         let (path,field,raw)=responses[service.wire]!
         for img in [nil,Data("picture".utf8)] {
-            let r=try service.request("Hello",img,"test_key")
+            let r=try service.request("Hello",img,"test_key",system:"SYS_RULE")
             let body=String(decoding:r.httpBody!,as:UTF8.self)
             guard r.url!.absoluteString.hasSuffix(path),r.url!.scheme=="https",
                   r.value(forHTTPHeaderField:field)?.contains("test_key")==true,
-                  !body.contains("test_key"),body.contains("Hello"),
+                  !body.contains("test_key"),body.contains("Hello"),body.contains("SYS_RULE"),
                   body.contains("cGljdHVyZQ==")==(img != nil),
-                  try service.parse(Data(raw.utf8))=="ok" else{throw Problem("接口检查失败 \(service.name)")}
+                  try service.parse(JSONSerialization.jsonObject(with:Data(raw.utf8)) as! [String:Any])=="ok" else{throw Problem("接口检查失败 \(service.name)")}
         }
     }
     var alt=Service.standard;alt.root="https://example.org/v1"
@@ -537,7 +589,9 @@ private func checkSpeech() throws {
     guard DragonSpeech.addressed("旁边的声音") == nil,DragonSpeech.addressed("小白龙，打开音乐")=="打开音乐",DragonSpeech.addressed("小白龙。") == "",
           DragonSpeech.addressed("前面的话 小 白 龙，今天星期几？")=="今天星期几",
           DragonSpeech.addressed("小白龙之前的话小白龍，关闭语音。")=="关闭语音" else{throw Problem("唤醒词边界错误")}
-    var o=Options();o.workspace="ws-test"
+    var o=Options()
+    guard try DragonSpeech.request("语音测试",o,"test-only").url?.host=="dashscope.aliyuncs.com" else{throw Problem("百炼公共地址错误")}
+    o.workspace="ws-test"
     let request=try DragonSpeech.request("语音测试",o,"test-only")
     let body=try JSONSerialization.jsonObject(with:request.httpBody!) as! [String:Any]
     let input=body["input"] as! [String:Any]
@@ -545,4 +599,106 @@ private func checkSpeech() throws {
         body["model"] as? String=="cosyvoice-v2",input["format"] as? String=="wav",
         request.value(forHTTPHeaderField:"Authorization")=="Bearer test-only" else{throw Problem("语音合成请求错误")}
     print("PASS wake phrase, pre-wake text exclusion, latest wake command, CosyVoice request structure (offline)")
+}
+
+@MainActor private func checkUsage(_ dir:URL) throws {
+    let rows:[([String:Any],TokenUsage)]=[
+        (["usage":["prompt_tokens":120,"completion_tokens":30,"prompt_tokens_details":["cached_tokens":20]] as [String:Any]],TokenUsage(input:100,output:30,cached:20)),
+        (["usage":["input_tokens":120,"output_tokens":30,"input_tokens_details":["cached_tokens":20]] as [String:Any]],TokenUsage(input:100,output:30,cached:20)),
+        (["usage":["input_tokens":90,"output_tokens":30,"cache_read_input_tokens":20,"cache_creation_input_tokens":10]],TokenUsage(input:100,output:30,cached:20)),
+        (["usageMetadata":["promptTokenCount":120,"candidatesTokenCount":25,"thoughtsTokenCount":5,"cachedContentTokenCount":20]],TokenUsage(input:100,output:30,cached:20)),
+        ([:],TokenUsage(input:1027,output:2,estimated:true))
+    ]
+    for (json,expected) in rows {
+        let body=try JSONSerialization.jsonObject(with:JSONSerialization.data(withJSONObject:json)) as! [String:Any]
+        guard TokenUsage.read(body,prompt:"你好OK",answer:"收到",image:true)==expected else{throw Problem("Token 统计错误")}
+    }
+    let price=TokenPrice(input:2,output:8,cached:1)
+    guard abs(price.cost(rows[0].1)-0.00046)<1e-10,TokenPrice.reference("openai/gpt-4o-mini-2024")?.input==1.08,
+          TokenPrice.reference("gpt-4o")?.input==18 else{throw Problem("缓存扣减或单价前缀错误")}
+    let url=dir.appendingPathComponent(UUID().uuidString)
+    defer{try? FileManager.default.removeItem(at:url)}
+    let l=UsageLedger(file:url)
+    l.record(rows[0].1,role:"dragon",price:price,kind:.chat,now:Date().addingTimeInterval(-90000))
+    l.record(rows[4].1,role:"dragon",price:price,kind:.test)
+    l.record(rows[2].1,role:"gemini",price:price,kind:.screen)
+    guard l.totals("dragon").map(\.tokens)==[150,1029,1179,1179],l.totals(nil).last?.estimates==1,
+          UsageLedger(file:url).totals(nil).map(\.tokens)==[150,1179,0,1329] else{throw Problem("统计区间或角色汇总错误")}
+    l.clearConversation("dragon");l.reset("gemini")
+    guard l.totals(nil).map(\.tokens)==[0,1029,1179,1179] else{throw Problem("用量重置范围错误")}
+    print("PASS 4 usage formats, cache pricing, image estimates, role/day/launch/conversation, persistence and reset")
+}
+
+extension Dragon {
+    func checkVoices() async throws {
+        let old=model.options
+        defer{model.options=old;voice.stop()}
+        var o=Options()
+        for role in ["dragon","gemini","deepseek","claude","paper-crane"] {
+            let (_,engine)=try await DragonSpeech.audio("你好",o,role){_,voice in
+                guard voice=="zh-CN-YunxiaNeural" else{throw Problem("默认音色错误 "+role)}
+                return Data([1])
+            }
+            guard engine=="Edge",DragonSpeech.defaultEngine=="edge" else{throw Problem("默认语音引擎错误")}
+        }
+        print("PASS default Edge Yunxia for four built-in roles and a guest")
+        o.tts="auto"
+        o.speechRoot="https://example.org/v1";o.speechModel="tts-1";o.speechVoice="nova"
+        o.speed=120;o.volume=200;o.autoRead=true;o.edgeVoice=DragonSpeech.edgeVoices.last!.0
+        o.prices=[o.priceID:TokenPrice(input:1,output:2,cached:0.1)]
+        let req=try DragonSpeech.speechRequest("你好",o,"test-only")
+        guard req.url?.path=="/v1/audio/speech",req.value(forHTTPHeaderField:"Authorization")=="Bearer test-only",
+              try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(o))==o,
+              DragonSpeech.speechAccount(o,"dragon") != DragonSpeech.speechAccount(o,"gemini"),
+              DragonSpeech.edgeVoices.count>=5 else{throw Problem("语音配置错误")}
+        let (_,fallback)=try await DragonSpeech.audio("你好",o,"dragon"){_,voice in
+            if voice != nil {throw URLError(.notConnectedToInternet)}
+            return Data([1])
+        }
+        guard fallback=="Mac" else{throw Problem("离线语音回退失败")}
+        print("PASS TTS settings, isolated credentials, automatic offline fallback and OpenAI speech request")
+        guard let live=ProcessInfo.processInfo.environment["PETSTUDIO_TEST_SPEECH"] else{return}
+        for mode in live.split(separator:",").map(String.init) {
+            model.options.tts=mode=="tts-1" ? "openai":mode
+            model.options.speechModel=mode=="tts-1" ? "tts-1":"gpt-4o-mini-tts"
+            model.options.speechVoice=mode=="tts-1" ? "nova":"ash"
+            model.options.volume=mode=="mac" ? 105:65
+            model.options.speed=110
+            _=try await web.evaluateJavaScript("window.lipPeak=0;window.rawSpeak??=dragon.speak.bind(dragon);dragon.speak=v=>{window.lipPeak=Math.max(lipPeak,v);rawSpeak(v)};true")
+            voice.respond("你好，我是小白龙。",preview:true)
+            for _ in 0..<350 where voice.mode == .talking {try await Task.sleep(for:.milliseconds(100))}
+            let peak=try await web.evaluateJavaScript("window.lipPeak") as? Double ?? 0
+            guard voice.mode == .off,voice.message.isEmpty,voice.peak>0,peak>0 else{throw Problem(mode+" 实际朗读或口型失败 "+voice.message)}
+            print("PASS live TTS",mode,voice.engine,"playback completed, WebKit mouth peak",peak)
+        }
+    }
+}
+
+extension Dragon {
+    func checkModelCatalog() async throws {
+        let open=Service.standard,claude=Service.templates[1],gem=Service.templates[2]
+        let raw=#"{"data":[{"id":"gpt-4o"},{"id":"gpt-image-2.6-sunburst"},{"id":"tts-1"},{"id":"gpt-4o-mini-transcribe"},{"id":"text-embedding-3-large"},{"id":"vendor/vision-chat","architecture":{"output_modalities":["text"]}},{"id":"art","output_modalities":["image"]},{"id":"omni-moderation-latest"},{"id":"gpt-live-1"},{"id":"gpt-realtime"},{"id":"gpt-audio-mini"},{"id":"mistral","capabilities":{"completion_chat":false}}],"has_more":true,"last_id":"next"}"#
+        let (ids,next)=try open.catalogPage(Data(raw.utf8))
+        let google=#"{"models":[{"name":"models/gemini-2.5-flash","supportedGenerationMethods":["generateContent"]},{"name":"models/gemini-preview-tts","supportedGenerationMethods":["generateContent"]},{"name":"models/vector","supportedGenerationMethods":["embedContent"]}],"nextPageToken":"p2"}"#
+        let (g,page)=try gem.catalogPage(Data(google.utf8))
+        let a=try open.catalogRequest(key:"test",cursor:next),b=try claude.catalogRequest(key:"test",cursor:next),c=try gem.catalogRequest(key:"test",cursor:page)
+        guard ids==["gpt-4o","vendor/vision-chat"],g==["gemini-2.5-flash"],
+              a.url?.path=="/v1/models",a.url?.query=="after=next",a.value(forHTTPHeaderField:"Authorization")=="Bearer test",
+              b.url?.query=="after_id=next",b.value(forHTTPHeaderField:"x-api-key")=="test",
+              c.url?.query=="pageToken=p2",c.value(forHTTPHeaderField:"x-goog-api-key")=="test" else{throw Problem("模型目录筛选或分页错误")}
+        var choices=ids+[open.model]
+        if ProcessInfo.processInfo.environment["PETSTUDIO_TEST_MODELS"]=="1" {
+            choices=try await open.languageModels()
+            print("PASS live catalog",choices.count,"language models")
+        }
+        model.testModels[open.catalogID]=choices
+        var o=model.options
+        for id in choices {
+            o.current.model=id
+            let request=try o.current.request("你好",nil,"test")
+            let payload=try JSONSerialization.jsonObject(with:request.httpBody!) as! [String:Any]
+            guard payload["model"] as? String==id,try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(o)).current.model==id else{throw Problem("所选模型未生效")}
+        }
+        print("PASS model catalog auth, paging, language filtering, selection, persistence and request payload")
+    }
 }

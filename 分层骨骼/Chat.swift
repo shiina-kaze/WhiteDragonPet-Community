@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
     @Published var input=""
     @Published var notice=""
     @Published var settings=false
+    @Published var settingsPage=0
+    var testModels=[String:[String]]()
     @Published var busy=false
     @Published var trackAlbum=""
     @Published var trackYear=0
@@ -59,6 +61,7 @@ import UniformTypeIdentifiers
         requestID=UUID();task?.cancel();task=nil;busy=false;owner?.voice.cancelPending()
     }
     func clear() {
+        owner?.captain.usage.clearConversation(role.rawValue)
         cancel();lines.removeAll();notice="";image=nil;save()
     }
     func ask(spoken:Bool=false){
@@ -71,7 +74,7 @@ import UniformTypeIdentifiers
         lines.append(Line(mine:true,text:text,image:picture != nil,scope:options.current.scope))
         if lines.count>79 {lines.removeFirst(lines.count-79)}
         if picture==nil,let answer=owner?.command(text){
-            lines.append(Line(mine:false,text:answer));save();if spoken {owner?.voice.respond(answer)};return
+            lines.append(Line(mine:false,text:answer));save();if spoken || options.autoRead==true {owner?.voice.respond(answer)};return
         }
         save();busy=true
         let key=UUID();requestID=key
@@ -79,13 +82,14 @@ import UniformTypeIdentifiers
         task=Task{
             defer {if requestID==key {busy=false;task=nil}}
             do {
-                let raw=try await brain.answer(settings,lines:previous,picture:picture,role:role)
+                let (raw,usage)=try await brain.answer(settings,lines:previous,picture:picture,role:role)
+                owner?.captain.usage.record(usage,role:role.rawValue,price:settings.price,kind:.chat)
                 guard requestID==key else{return}
                 let (gesture,text)=Self.split(raw)
                 if text.isEmpty {throw Problem("模型没有返回文字。")}
                 lines.append(Line(mine:false,text:text,scope:options.current.scope));save()
                 owner?.react(gesture)
-                if spoken,owner?.voice.mode == .thinking {owner?.voice.respond(text)}
+                if (spoken && owner?.voice.mode == .thinking) || (!spoken && options.autoRead==true) {owner?.voice.respond(text)}
                 else {owner?.say(text)}
             }catch{
                 if requestID==key {
@@ -265,49 +269,55 @@ struct SettingsPanel: View {
     @ObservedObject var model:Companion
     @State private var consent=false
     var body:some View {
+        Picker("设置",selection:$model.settingsPage){
+            Text("用量与接口").tag(0);Text("语音配音").tag(1);Text("陪伴与记忆").tag(2)
+        }.pickerStyle(.segmented).labelsHidden().padding(.horizontal,18).padding(.vertical,10)
         Form {
-            Section("聊天") {
-                TextField("怎么称呼你",text:$model.options.nickname)
-                ProviderPanel(model:model).disabled(model.busy)
-            }
-            WorkstationSettings(model:model)
-            if let pet=model.owner,model.role == .dragon {
-                TeamSettings(pet:pet,model:model)
-                VoiceSettings(unit:pet.voice,model:model)
-            }
-            Section("日常动作"){
-                Toggle("靠近鼠标时回应",isOn:$model.options.mouse)
-                Toggle("空闲时自己散步",isOn:$model.options.wander)
-                if model.options.wander {
-                    Stepper("空闲 \(Int(model.options.idleSeconds)) 秒后出发",value:$model.options.idleSeconds,in:10...300,step:10)
+            if model.settingsPage==0 {
+                if let pet=model.owner {UsageCard(model:model,ledger:pet.captain.usage)}
+                Section("对话与接口") {
+                    TextField("怎么称呼你",text:$model.options.nickname,prompt:Text("例如：朋友、小名"))
+                    ProviderPanel(model:model).disabled(model.busy)
                 }
-                if model.role == .dragon {
-                    Toggle("听歌时偶尔轻轻摆动",isOn:$model.options.music)
-                    Toggle("播放音乐时自动进入听音室",isOn:Binding(get:{model.options.card != false},set:{model.options.card=$0}))
+            }else if model.settingsPage==1 {
+                if let pet=model.owner {VoiceSettings(unit:pet.voice,model:model)}
+            }else{
+                WorkstationSettings(model:model)
+                if let pet=model.owner,model.role == .dragon {
+                    TeamSettings(pet:pet,model:model)
                 }
-                if model.role == .dragon {
-                Toggle("切换应用时回应",isOn:$model.options.apps)
-                Toggle("看前台窗口内容",isOn:$model.options.screen)
-                if model.options.screen {
-                    Toggle("允许当前模型自动看图",isOn:Binding(get:{model.options.visionScope==model.options.current.scope},set:{v in
-                        if v {consent=true} else {model.options.visionScope=nil}
-                    })).alert("允许自动发送报错局部图？",isPresented:$consent){
-                        Button("取消",role:.cancel){}
-                        Button("开启自动发送"){model.options.visionScope=model.options.current.scope}
-                    } message:{
-                        Text("本机先识别并过滤。仅将新报错所在的一行截图发给「\(model.options.current.name)」，两次至少相隔两分钟。该行可能含有个人信息，调用会消耗额度。切换接口会关闭。")
+                Section("日常动作"){
+                    Toggle("靠近鼠标时回应",isOn:$model.options.mouse)
+                    Toggle("空闲时自己散步",isOn:$model.options.wander)
+                    if model.options.wander {
+                        Stepper("空闲 \(Int(model.options.idleSeconds)) 秒后出发",value:$model.options.idleSeconds,in:10...300,step:10)
                     }
+                    if model.role == .dragon {
+                        Toggle("听歌时偶尔轻轻摆动",isOn:$model.options.music)
+                        Toggle("播放音乐时自动进入听音室",isOn:Binding(get:{model.options.card != false},set:{model.options.card=$0}))
+                        Toggle("切换应用时回应",isOn:$model.options.apps)
+                        Toggle("感知前台窗口（报错与完成提醒）",isOn:$model.options.screen)
+                        if model.options.screen {
+                            Toggle("报错时自动发给当前模型分析",isOn:Binding(get:{model.options.visionScope==model.options.current.scope},set:{v in
+                                if v {consent=true} else {model.options.visionScope=nil}
+                            })).alert("允许自动分析报错行？",isPresented:$consent){
+                                Button("取消",role:.cancel){}
+                                Button("开启"){model.options.visionScope=model.options.current.scope}
+                            } message:{
+                                Text("识别到新报错时，仅截取报错所在行发给「\(model.options.current.name)」给出简短建议（至少间隔 2 分钟，切换接口自动关闭）。")
+                            }
+                        }
+                        Text(model.options.visionScope==model.options.current.scope && model.options.screen ? "仅发送新报错所在行，自动过滤隐私和重复画面。":"约每 15 秒在本机识别前台窗口，用于报错、完成提示或萌宠互动，需要屏幕录制权限，画面不落盘。").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if model.options.screen {Text(model.scanStatus).font(.caption).foregroundStyle(grape)}
+                    Toggle("安静模式 · 仅保留主动互动",isOn:$model.options.quiet)
                 }
-                Text(model.options.visionScope==model.options.current.scope && model.options.screen ? "只发送新报错所在行。普通、重复或识别到敏感信息的画面跳过。完成提示和猫狗只在本机回应。":"默认每隔约 15 秒在本机识别前台窗口的完成提示、错误和猫狗等内容。需要屏幕录制权限，画面不保存、不发给模型。").font(.caption).foregroundStyle(.secondary)
+                Section("本机记忆"){
+                    Toggle("保留最近 80 条对话",isOn:$model.options.history)
+                    Text("关闭后清除本机聊天记录；图片仅在当次对话有效。").font(.caption).foregroundStyle(.secondary)
+                    TextField("长期记忆与偏好",text:$model.options.memory,prompt:Text("例如：写代码喜欢简洁、聊天别太啰嗦…"),axis:.vertical).lineLimit(2...6)
                 }
-                if model.options.screen {Text(model.scanStatus).font(.caption).foregroundStyle(grape)}
-                Toggle("安静模式 · 仅保留主动互动",isOn:$model.options.quiet)
             }
-            Section("本机记忆"){
-                Toggle("保留最近 80 条对话",isOn:$model.options.history)
-                Text("关闭后删除磁盘记录，本次会话仍可继续。图片仅在这一次发送。").font(.caption).foregroundStyle(.secondary)
-                TextField("明确记下的偏好",text:$model.options.memory,axis:.vertical).lineLimit(2...6)
-            }
-        }.formStyle(.grouped)
+        }.formStyle(.grouped).id(model.settingsPage)
     }
 }

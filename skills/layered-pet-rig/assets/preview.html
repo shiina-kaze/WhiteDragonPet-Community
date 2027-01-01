@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>桌伴小屋 · 动作预览</title>
+<title>桌伴工坊 · 动作预览</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#382c49;background:#faf6ee;font:15px/1.65 system-ui,"PingFang SC",sans-serif}
 main{display:grid;grid-template-columns:minmax(0,1fr) 292px;align-items:center;max-width:1140px;min-height:100svh;margin:auto;padding:28px 4%;gap:5%}
@@ -18,7 +18,7 @@ nav.checks{grid-template-columns:repeat(4,1fr)}#message{margin:20px auto 0;paddi
 <main>
 <section><iframe id="scene" title="可互动的角色舞台"></iframe><p id="message" aria-live="polite">正在加载图层…</p></section>
 <aside>
-<small>桌伴小屋　/　动作预览</small>
+<small>桌伴工坊　/　动作预览</small>
 <h1 id="name"></h1><small id="credit"></small>
 <p id="greeting"></p>
 <h2>动作</h2><nav id="modes">
@@ -31,14 +31,14 @@ nav.checks{grid-template-columns:repeat(4,1fr)}#message{margin:20px auto 0;paddi
 <h2>检查</h2><nav class="checks">
 <button id="bones" aria-pressed="false">骨架</button><button id="turn" title="收步后换方向走" aria-pressed="false">折返</button><button id="mirror" title="翻转画面检查左右细节" aria-pressed="false">镜像</button><button id="hold" aria-pressed="false">暂停</button>
 </nav>
-<footer>点「折返」看收步和换脚，点「镜像」翻转画面。<br>点头发、手掌或衣袖试试。预览仅在本机运行。</footer>
+<footer>点「折返」看收步后转身，点「镜像」立即翻转。<br>点头发、手掌或衣袖试试。预览仅在本机运行。</footer>
 </aside></main>
 <script type="text/plain" id="engine">/*PLAYER*/</script>
 <script>
 const $=id=>document.getElementById(id), frame=$('scene');
 const pack=JSON.parse(atob("PACK_BASE64")), card=pack.card;
 $('name').textContent=card.name;$('credit').textContent=card.author+'  ·  '+card.version;
-$('greeting').textContent=card.greeting;document.title=card.name+' · 桌伴小屋';
+$('greeting').textContent=card.greeting;document.title=card.name+' · 桌伴工坊';
 frame.onload=()=>{
  const w=frame.contentWindow,doc=frame.contentDocument;
  w.payload=pack;w.persona=pack.profile;
@@ -49,7 +49,8 @@ frame.onload=()=>{
    clearInterval(wait);d.play('idle');$('message').textContent='42 个图层　·　33 个骨骼';
    const show=(key)=>{const choices=card.lines[key];if(choices)$('message').textContent=choices[Math.floor(Math.random()*choices.length)]};
    const select=(type,id)=>document.querySelectorAll('[data-'+type+']').forEach(b=>b.ariaPressed=String(b.dataset[type]===id));
-   const desk=kind=>{d.play('idle');d.music(kind==='listen'?103:0);d.room({kind,playing:kind==='listen',name:'试听唱片',artist:card.name,art:'',count:0,station:card.platform});select('desk',kind);select('mode','idle');$('hold').ariaPressed='false'};
+   let turnTimer;
+   const desk=kind=>{clearTimeout(turnTimer);d.play('idle');d.music(kind==='listen'?103:0);d.room({kind,playing:kind==='listen',name:'试听唱片',artist:card.name,art:'',count:0,station:card.platform});select('desk',kind);select('mode','idle');$('hold').ariaPressed='false'};
    for(const btn of document.querySelectorAll('[data-desk]'))btn.onclick=()=>{desk(btn.dataset.desk);show(({listen:'music',work:'work',none:'idle'})[btn.dataset.desk])};
    for(const btn of document.querySelectorAll('[data-mode]'))btn.onclick=()=>{
      const v=btn.dataset.mode;d.pause(false);$('hold').ariaPressed='false';
@@ -58,14 +59,15 @@ frame.onload=()=>{
    };
    $('turn').onclick=()=>{
      const right=$('turn').ariaPressed!=='true';
-     if(!['walk','run'].includes(document.querySelector('[data-mode][aria-pressed="true"]').dataset.mode)){
-       desk('none');d.play('walk');select('mode','walk')
-     }
-     d.pause(false);$('hold').ariaPressed='false';d.heading(right);
-     $('turn').ariaPressed=String(right);
+     const mode=document.querySelector('[data-mode][aria-pressed="true"]').dataset.mode==='run'?'run':'walk';
+     desk('none');d.pause(false);
+     turnTimer=setTimeout(()=>{
+       d.direction(right);d.play(mode);select('mode',mode);
+       $('turn').ariaPressed=$('mirror').ariaPressed=String(right);
+     },1400);
    };
    for(const [id,action] of [['bones','toggle'],['mirror','direction'],['hold','pause']])$(id).onclick=()=>{
-     const value=$(id).ariaPressed!=='true';$(id).ariaPressed=String(value);d[action](value);if(id==='mirror')$('turn').ariaPressed=String($('turn').ariaPressed!=='true')
+     const value=$(id).ariaPressed!=='true';$(id).ariaPressed=String(value);d[action](value);if(id==='mirror'){clearTimeout(turnTimer);$('turn').ariaPressed=String(value)}
    };
    doc.onpointermove=e=>d.cursor(e.clientX,e.clientY,true);doc.onpointerleave=()=>d.unfollow();
    doc.onclick=e=>{const z=d.pickAt(e.clientX,e.clientY);d.tap(e.clientX,e.clientY);if(z){show(z);$('hold').ariaPressed='false'}};

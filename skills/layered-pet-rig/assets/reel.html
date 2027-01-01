@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>桌伴小屋 · 四人动作预览</title>
+<title>桌伴工坊 · 四人动作预览</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4eee5;color:#39281f;font:15px system-ui,-apple-system,"PingFang SC",sans-serif;min-height:100svh;display:grid;place-items:center}main{width:min(98%,1620px);margin:16px auto}#screen{display:block;margin:auto;max-width:100%;max-height:calc(100svh - 100px);border-radius:18px;box-shadow:0 2px 12px #764c2812}nav{margin:16px auto 0;display:flex;flex-wrap:wrap;justify-content:center;gap:7px}button{border:1px solid #dacabb;background:#fffaf2;color:#573e33;padding:9px 16px;border-radius:22px;font:inherit;font-weight:520;cursor:pointer}button:hover{border-color:#ab6a46}button:focus-visible{outline:3px solid #c48e70;outline-offset:2px}button[aria-pressed=true]{color:#98391b;background:#ffe0ca;border-color:#e09371}#stop{background:#9e4027;color:white;border-color:transparent}#status,#warn{text-align:center}#warn{color:#952d19}iframe{position:fixed;left:-3400px;top:0;pointer-events:none;border:0} @media(max-width:720px){main{width:100%}#screen{border-radius:0;max-height:calc(100svh - 150px)}button{font-size:14px;padding:8px 12px}nav{margin:12px}}
 </style>
@@ -21,7 +21,7 @@ document.title=people[3]+' · 四人动作预览';
 const art=$('screen'),solo=document.createElement('canvas');
 solo.width=1728;solo.height=1080;
 const cast=[],fps=30,duration=480;
-const blank=document.createElement('canvas');blank.width=blank.height=1;
+const furnished=data.every(p=>p.art);
 async function model(payload,n){
   const frame=document.createElement('iframe'), size=Math.round((n===3?1240:850)/Math.min(2,devicePixelRatio));
   frame.width=frame.height=size;frame.tabIndex=-1;frame.setAttribute('aria-hidden','true');
@@ -29,7 +29,7 @@ async function model(payload,n){
   frame.srcdoc='<!doctype html><meta charset="utf-8"><style>body{margin:0}canvas{position:absolute;inset:0;width:100%;height:100%}</style><body><canvas id="stage"></canvas><canvas id="joints"></canvas>';
   document.body.appendChild(frame);await loaded;
   const w=frame.contentWindow,doc=w.document;
-  payload.seated={R:blank.toDataURL(),L:blank.toDataURL(),sleeves:{}};
+  w.reelMode=true;
   w.persona=payload.rig.modelName;w.payload=payload;w.captureMode=true;
   w.onerror=(msg,f,l,c,e)=>showError(e||msg);
   const script=doc.createElement('script');script.textContent=$('engine').textContent;script.textContent='try{'+script.textContent+'\n}catch(e){window.problem=String(e)+" "+e.stack}';doc.body.appendChild(script);
@@ -41,50 +41,88 @@ async function model(payload,n){
   player.play('idle');
   const feet=payload.rig.parts.filter(p=>p.id==='shoe_R'||p.id==='shoe_L');
   const base=Math.max(...feet.map(p=>p.bounds.y+p.bounds.h));
-  return {player,stage:doc.querySelector('#stage'),bones:doc.querySelector('#joints'),epoch:0,
+  return {player,stage:doc.querySelector('#stage'),bones:doc.querySelector('#joints'),epoch:0,distance:0,previous:0,
     ground:.564+(base-701)*.828/1402,mid:.5075+(payload.skin.bones.hips[1]-561)*.828/1402};
 }
-const plan=[[15,'walk',false],[121,'walk',true],[192,'run',true],[292,'run',false],[372,'walk',false],[446,'idle',false]];
-let single=false,bones=false,paused=false,slow=false,auto=true,mode='idle',right=false,clock=0,stepNo=0,travel=0,previous=0,turnAt=-99,last=0;
+const plan=[[15,'walk',false],[90,'idle',false],[132,'walk',true],[184,'run',true],
+  [239,'idle',true],[281,'run',false],[317,'idle',false],[350,'cheek',false]];
+if(furnished)plan.push([368,'listen',false],[392,'work',false],[442,'wave',false]);
+let single=false,bones=false,paused=false,slow=false,auto=true,mode='idle',right=false,clock=0,stepNo=0,travel=0,pending=null,turnAt=-99,last=0;
 const seek=(time)=>{
-  for(const a of cast)a.state=a.player.seek(a.epoch+time/fps,bones);
-  const g=cast[3].state.gait;
-  travel+=(g.right?1:-1)*(g.travel-previous);previous=g.travel;clock=time;
+  for(const a of cast){
+    a.state=a.player.seek(a.epoch+time/fps,bones);
+    const g=a.state.gait;
+    a.distance+=(g.right?1:-1)*(g.travel-a.previous);
+    a.previous=g.travel;
+  }
+  travel=cast[3].distance;clock=time;
 };
 function command(action,direction){
+  if(action==='cheek'||action==='wave'){
+    for(const a of cast){
+      if(action==='wave'){a.player.react(action);continue}
+      const [x,y]=a.state.points.eyeR,box=a.stage.getBoundingClientRect();
+      const u=box.width*(.5075+(x-561)*.828/1402),v=box.height*(.564+(y-701)*.828/1402);
+      if(a.player.pickAt(u,v)!=='cheek')throw Error('右眼点击未命中');
+      a.player.tap(u,v);
+    }
+    return;
+  }
+  if(action==='listen'||action==='work'){
+    for(const a of cast){
+      a.player.room({kind:action,playing:true,count:2});
+      a.player.music(action==='listen'?108:0);
+    }
+    return;
+  }
   if(right!==direction)turnAt=clock;
   mode=action;right=direction;
-  for(const a of cast){a.player.heading(right);a.player.play(action)}
+  for(const a of cast){
+    if(a.state.room!=='none'){a.player.room({kind:'none'});a.player.music(0)}
+    a.player.direction(right);a.player.play(action);
+  }
   $('pace').textContent=mode==='run'?'切到走路':'切到跑步';
 }
 function advance(to){
   if(auto)while(stepNo<plan.length && plan[stepNo][0]<=to){
     const [t,action,dir]=plan[stepNo++];seek(t);command(action,dir);
   }
+  if(pending && to>=pending.time){
+    seek(pending.time);command(pending.mode,pending.right);pending=null;
+  }
   seek(to);
 }
 function compose(canvas,one){
   const g=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
   const N=one?1050:814,floor=one?910:794,center=one?W*.475:W*.495;
-  const drift=(one?406:58)*Math.tanh(travel/(one?965:900)), scroll=drift-travel*N*.828/1402;
+  const zoom=auto&&furnished?Math.max(0,Math.min(1,(clock-350)/18)):0;
+  const wide=zoom*zoom*(3-2*zoom);
+  const drift=(one?406:58)*Math.tanh(travel/(one?965:900))*(1-wide);
   const gradient=g.createLinearGradient(0,0,0,H);
   gradient.addColorStop(0,'#fffdf8');gradient.addColorStop(.69,'#fff9ed');gradient.addColorStop(1,'#f4e7d2');
   g.fillStyle=gradient;g.fillRect(0,0,W,H);
   g.fillStyle='#f7eddc';g.fillRect(0,floor+34,W, H-floor-34);
   g.fillStyle='#d5bd9d';g.fillRect(0,floor+34,W,2);
-  for(let i=-1;i<=Math.ceil(W/96)+1;i++){
-    const x=Math.floor(i*96+scroll%96);
-    g.fillStyle='#d5bd9d';g.fillRect(x,floor+34,2,10);
+  // A longer stride travels farther per cycle. Keep the ground ticks under
+  // each character in that character's own world coordinates.
+  for(const i of one?[3]:[0,1,2,3]){
+    const scroll=drift-cast[i].distance*N*.828/1402;
+    const x0=one||i===0?0:center+(i-2)*495+drift;
+    const x1=i===3?W:center+(i-1)*495+drift;
+    for(let x=x0+((scroll-x0)%96+96)%96;x<x1;x+=96){
+      g.fillStyle='#d5bd9d';g.fillRect(Math.floor(x),floor+34,2,10);
+    }
   }
   const gait=cast[3].state.gait;
   const turning=clock-turnAt<18||(clock-turnAt<62&&(right!==gait.right||gait.walk<.72));
-  const phase=turning?'转身':mode==='walk'?'走路':mode==='run'?'跑步':gait.walk>.06?'收步':'站立';
+  const state=cast[3].state;
+  const phase=state.wave>.05?'挥手':state.room==='work'?'打字':state.room==='listen'?'托腮':state.wink>0?'眨眼':turning?'转身':mode==='walk'?'走路':mode==='run'?'跑步':gait.walk>.06?'收步':'站立';
   function type(txt,x,y,sz,ink,align='left',weight=600){
     g.font=weight+' '+sz+'px -apple-system, "PingFang SC",sans-serif';g.fillStyle=ink;g.textAlign=align;g.textBaseline='middle';g.fillText(txt,x,y,align==='center'?(one?1030:398):W);
   }
   g.fillStyle='#b74925';
   [19,36,25].forEach((h,i)=>{g.beginPath();g.roundRect(52+14*i,58-h/2,9,h,6);g.fill()});
-  type(one?'单人近景':'四人同场',111,59,32,'#683d29');type('桌伴小屋',W-53,59,27,'#96775e','right',500);
+  type(one?'单人近景':'四人同场',111,59,32,'#683d29');type('桌伴工坊',W-53,59,27,'#96775e','right',500);
   g.fillStyle='#d8c0a6';g.fillRect(267,44,2,28);
   type(phase,293,59,29,'#a74724');
   if(mode!=='idle'){
@@ -98,8 +136,17 @@ function compose(canvas,one){
     const shadow=g.createRadialGradient(0,0,0,0,0,1);
     shadow.addColorStop(0,'rgba(110,69,44,.26)');shadow.addColorStop(1,'rgba(110,69,44,0)');
     g.save();g.translate(x,floor-1);g.scale(N*(.197-rise*.0007),N*.024);g.fillStyle=shadow;g.fillRect(-1,-1,2,2);g.restore();
-    g.drawImage(a.stage,ox,oy,N,N);
-    if(bones)g.drawImage(a.bones,ox,oy,N,N);
+    g.save();
+    if(a.state.facing.mirrored){g.translate(2*x,0);g.scale(-1,1)}
+    const seated=a.state.seated;
+    const side=N*(1-.40*wide);
+    const left=ox+(x-side/2-ox)*wide,top=oy+(floor-side-oy)*wide;
+    g.drawImage(seated?a.player.composited():a.stage,left,top,side,side);
+    const [l,t,r,b]=a.state.facing.ink;
+    const x0=a.state.facing.mirrored?2*x-left-r*side:left+l*side;
+    if(x0<0||top+t*side<0||x0+(r-l)*side>W||top+b*side>H)throw Error(people[i]+' · '+clock+' 帧裁切越界');
+    if(bones)g.drawImage(a.bones,left,top,side,side);
+    g.restore();
     const y=floor+(one?104:92),font=one?37:33;
     g.font='600 '+font+'px -apple-system,"PingFang SC",sans-serif';
     const w=Math.min(one?1030:398,g.measureText(people[i]).width);
@@ -121,10 +168,11 @@ function controls(){
 }
 function restart(){
   for(const a of cast){
-    a.player.heading(false);a.player.play('idle');
+    a.player.room({kind:'none'});a.player.music(0);a.player.direction(false);a.player.play('idle');
     a.epoch=a.player.status.time+1.6;a.state=a.player.seek(a.epoch,bones);
+    a.previous=a.state.gait.travel;a.distance=0;
   }
-  previous=cast[3].state.gait.travel;auto=true;stepNo=clock=travel=0;right=false;turnAt=-99;
+  auto=true;pending=null;stepNo=clock=travel=0;right=false;turnAt=-99;
   command('idle',false);seek(0);display();controls();
 }
 function tick(ts){
@@ -138,9 +186,15 @@ window.rewind=()=>{paused=false;restart()};
 window.checkStatus=()=>({clock,paused,single,mode,right,bones,slow,auto,actualRight:cast[3].state.gait.right,width:art.width,fit:document.body.scrollWidth<=innerWidth});
 window.capture=(i,kind)=>{
   advance(i);
-  const out={trace:JSON.stringify({i,mode,right,travel,states:cast.map(a=>a.state)})};
+  const out={trace:JSON.stringify({i,mode,right,travel,distances:cast.map(a=>a.distance),states:cast.map(a=>a.state)})};
   const png=canvas=>canvas.toDataURL('image/png').split(',')[1];
-  if(kind==='raw'||kind==='pilot')out.raw=png(cast[3].stage);
+  if(kind==='raw'||kind==='pilot'){
+    const a=cast[3],raw=document.createElement('canvas');
+    raw.width=raw.height=a.stage.width;
+    const ctx=raw.getContext('2d');
+    if(a.state.facing.mirrored){ctx.translate(raw.width,0);ctx.scale(-1,1)}
+    ctx.drawImage(a.state.seated?a.player.composited():a.stage,0,0);out.raw=png(raw);
+  }
   if(kind==='film'||kind==='pilot'){compose(art,false);compose(solo,true);out.four=png(art);out.solo=png(solo)}
   return out;
 };
@@ -153,8 +207,12 @@ async function run(){
   $('bones').onclick=()=>{bones=!bones;seek(clock);controls();display()};
   $('step').onclick=()=>{paused=true;if(auto&&clock+1>=duration)restart();else {advance(clock+1);display();controls()}};
   $('restart').onclick=window.rewind;
-  $('pace').onclick=()=>{auto=false;command(mode==='run'?'walk':'run',right);paused=false;controls()};
-  $('direction').onclick=()=>{auto=false;command(mode==='idle'?'walk':mode,!right);paused=false;controls()};
+  $('pace').onclick=()=>{auto=false;pending=null;command(mode==='run'?'walk':'run',right);paused=false;controls()};
+  $('direction').onclick=()=>{
+    auto=false;paused=false;
+    pending={time:clock+42,mode:mode==='idle'?'walk':mode,right:!right};
+    command('idle',right);controls();
+  };
   window.onkeydown=e=>{if(e.target.tagName==='BUTTON')return;if(e.code==='Space'){e.preventDefault();$('stop').click()}if(e.code==='ArrowRight')$('step').click()};
   window.isReady=true;
   if(!window.isFilm)requestAnimationFrame(tick);

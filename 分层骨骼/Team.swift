@@ -47,7 +47,7 @@ extension Dragon {
     }
     func addGuest(_ persona:Persona){
         let next=Dragon()
-        next.role=persona;next.leader=self;next.scale=0
+        next.role=persona;next.leader=self
         companions[persona]=next
         next.startPanel()
         placeGuest(next)
@@ -108,7 +108,7 @@ extension Dragon {
         if let pet=companions[persona]{setVisible(pet,!pet.onDesktop)}
     }
     func dispose(){
-        ticker?.invalidate();ticker=nil;model.cancel();dismissal?.cancel()
+        ticker?.invalidate();ticker=nil;voice.stop();model.cancel();dismissal?.cancel()
         web.stopLoading();web.navigationDelegate=nil
         web.configuration.userContentController.removeScriptMessageHandler(forName:"dragon")
         chat?.close();bubble.close();panel.close();record?.close();dutyWindow?.close()
@@ -147,12 +147,12 @@ struct TeamSettings:View {
     @ObservedObject var model:Companion
     var body:some View{
         Section("同屏伙伴"){
-            Button("打开桌伴小屋通讯录"){pet.showContacts()}
+            Button("打开桌伴工坊通讯录"){pet.showContacts()}
             Button("集合到身边"){pet.gather()}
         }
         Section("Codex 任务"){
             Toggle("显示任务状态和完成提醒",isOn:Binding(get:{model.options.codexEvents != false},set:{model.options.codexEvents=$0}))
-            Text("仅读本机任务编号、时间和状态。权限请求提醒需在 Codex 中信任对应的钩子。").font(.caption).foregroundStyle(.secondary)
+            Text("实时关注本机 Codex 任务进度，有授权请求时在桌面提醒。").font(.caption).foregroundStyle(.secondary)
         }
     }
 }

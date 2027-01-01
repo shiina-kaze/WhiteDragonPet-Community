@@ -68,7 +68,7 @@ extension Dragon {
     private func presentDirectory(){
         if chat==nil {
             let win=NSWindow(contentRect:NSRect(x:0,y:0,width:406,height:639),styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
-            win.title="桌伴小屋";win.isReleasedWhenClosed=false
+            win.title="桌伴工坊";win.isReleasedWhenClosed=false
             win.titlebarAppearsTransparent=true;win.titleVisibility = .hidden
             win.backgroundColor=NSColor(cream);win.appearance=NSAppearance(named:.aqua)
             win.level = .floating
@@ -99,7 +99,9 @@ extension Dragon {
         let i=nextLine[zone,default:0];nextLine[zone]=(i+1)%lines.count
         if sleeping {sleeping=false;rest()}
         if zone=="shoe" && desk == .none {play(4);returnAt=now+6}
-        say(repeatCount>=4 ? role.line("repeat") : lines[i])
+        let line=repeatCount>=4 ? role.line("repeat") : lines[i]
+        say(line)
+        if model.options.autoRead==true {voice.respond(line,interaction:true)}
     }
     func rest(){run("dragon.rest(\(perched),\(sleeping))")}
     func play(_ index:Int,automatic:Bool=false){
@@ -113,9 +115,7 @@ extension Dragon {
             if walkX+panel.frame.width*0.5>screen.maxX-panel.frame.width*0.48 {right=false}
         }
         if index==0 {right=false}
-        if index==4 || index==5 {run("dragon.heading(\(right))")}
-        if index==0 || index==6 {run("dragon.direction(\(right))")}
-        run("dragon.play('\(modes[index])')")
+        run("dragon.direction(\(right));dragon.play('\(modes[index])')")
         tray?.menu=menu()
     }
     func menu()->NSMenu {
@@ -127,7 +127,7 @@ extension Dragon {
         func submenu(_ title:String)->NSMenu {
             let sub=NSMenu();let item=m.addItem(withTitle:title,action:nil,keyEquivalent:"");item.submenu=sub;return sub
         }
-        add("桌伴小屋 · 通讯录…",53)
+        add("桌伴工坊 · 通讯录…",53)
         add("和"+role.name+"聊天…",50)
         add("陪伴设置…",51)
         add("安静模式",52,model.options.quiet)
@@ -163,7 +163,7 @@ extension Dragon {
         add("显示骨骼",10,bones,display)
         add(paused ? "继续播放":"暂停动作",11)
         add("回到屏幕右下角",30)
-        m.addItem(.separator());add(role == .dragon ? "退出桌伴小屋":"让"+role.name+"回家",40)
+        m.addItem(.separator());add(role == .dragon ? "退出桌伴工坊":"让"+role.name+"回家",40)
         return m
     }
     @objc func select(_ sender:NSMenuItem){
@@ -177,10 +177,7 @@ extension Dragon {
         case 91:creatorSkill()
         case 10:bones.toggle();run("dragon.toggle(\(bones))")
         case 11:paused.toggle();run("dragon.pause(\(paused))")
-        case 12:
-            right.toggle()
-            let turn = (selected==4 || selected==5) ? "heading" : "direction"
-            run("dragon.\(turn)(\(right))")
+        case 12:right.toggle();run("dragon.direction(\(right))")
         case 20...23:
             scale=tag-20;let w=sizes[scale]
             panel.setFrame(NSRect(x:panel.frame.midX-w/2,y:panel.frame.minY,width:w,height:w),display:true)
