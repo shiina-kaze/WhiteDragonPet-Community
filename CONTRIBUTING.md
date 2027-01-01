@@ -19,5 +19,5 @@
 ## 分享作品
 
 - **发布到自己的仓库**　安装并登录 GitHub CLI 后，在角色行点「… → 发布到 GitHub」，输入你有写入权限的「用户名/仓库名」。核对目标及可见性后再确认。应用创建形如 pet-rain-bird-v1.0.0 的 Release，仅附加角色 ZIP。已发布的版本号不会被覆盖。
-- **投稿到这里**　点「… → 导出并投稿」，保存 ZIP 后，在打开的 GitHub 表单中拖入 ZIP 或填自己的发布链接，附一张预览和素材授权范围，检查后提交。也可[直接打开投稿表单](https://github.com/shiina-kaze/WhiteDragonPet-Community/issues/new?template=character.md)。仓库私有期间，下载和投稿限获准访问者。
+- **投稿到这里**　点「… → 导出并投稿」，保存 ZIP 后，在打开的 GitHub 表单中拖入 ZIP 或填自己的发布链接，附一张预览和素材授权范围，检查后提交。也可[直接打开投稿表单](https://github.com/shiina-kaze/WhiteDragonPet-Community/issues/new?template=character.md)。
 - **仅导出**　「… → 导出角色包」将 ZIP 保存在本地。聊天、记忆、接口密钥、工作站路径和设备权限不会随包转移。请只分享你有权分发的美术和文本。
