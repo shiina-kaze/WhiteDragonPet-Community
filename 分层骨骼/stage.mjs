@@ -102,8 +102,9 @@ function draw(){
       if(!turns)return meta.id==='cuff_R'&&player.jacket ? layer('hand_open')+1:meta.zIndex;
       const far=player.right?'L':'R',near=player.right?'R':'L';
       const id=meta.id;
-      if(id==='shorts_'+far)return layer('leg_L_sock')-.5;
+      if(!player.looseShorts && id==='shorts_'+far)return layer('leg_L_sock')-.5;
       if(/^(leg|shoe)_/.test(id)){
+        if(player.panda && id.startsWith('shoe_'+far))return layer(id.includes('lining')?'shoe_R_lining':'shoe_R');
         if(meta.reverseBoot)return layer(id==='shoe_R_stride_walk'?'shoe_L_stride':'shoe_L_lining');
         if(id==='shoe_L_stride')return meta.zIndex;
         return layer(id.replace(/_([LR])/,(_,side)=>side===far?'_R':'_L'));

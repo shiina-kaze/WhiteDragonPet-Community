@@ -2,7 +2,7 @@
 
 ## 第一次添加
 
-在[发行页](https://github.com/shiina-kaze/WhiteDragonPet/releases/tag/v2.6.1)下载 paper-crane.zip，保留压缩文件。在「通讯录 → 导入」选中它，核对作者、版本与人设，点「添加伙伴」。点头像聊天，点齿轮选工作站和对话服务。示例纸鸢沿用龙帽原画，展示独立的台词和房间。
+在[发行页](https://github.com/shiina-kaze/WhiteDragonPet/releases/tag/v2.6.2)下载 paper-crane.zip，保留压缩文件。在「通讯录 → 导入」选中它，核对作者、版本与人设，点「添加伙伴」。点头像聊天，点齿轮选工作站和对话服务。示例纸鸢沿用龙帽原画，展示独立的台词和房间。
 
 ![成功添加纸鸢后的通讯录](docs/import.png)
 

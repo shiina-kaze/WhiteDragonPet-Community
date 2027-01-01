@@ -64,6 +64,7 @@ export class Player {
     this.seatDrop=Math.max(0,612-(shoulderR[2]+shoulderL[2])/2);
     this.footSupport=clamp(this.seatDrop/68);
     this.clearance=clamp((shoeR[2]+shoeL[2]-kneeR[2]-kneeL[2])/2-112,0,74);
+    this.longShin=ease(0,65,this.clearance);
     this.tailSide=1;
     this.tailTip=skeleton.trailingTip??(panda?[764,568]:null);
     // Limit the extra reach of long sleeves, using the original trio as reference.
@@ -164,25 +165,31 @@ export class Player {
     const [,ax,thighY]=this.rest[a],[,bx,by]=this.rest[b],[,fx,fy]=this.rest[f];
     // The side-view hip is inside the shorts above the visible leg cut.
     const ay=thighY-hipRise*this.move;
-    const m=this.matrices.hips,[x,y]=at(m,ax+(side==='R'?1:-1)*(24-.32*this.clearance)*this.move,ay);
+    const far=(side==='R')!==this.right;
+    // Project the far hip onto the same receding ground plane as the far foot.
+    // Raising only the ankle would leave the load-bearing knee permanently bent.
+    const depth=this.longShin*this.move;
+    const m=this.matrices.hips,[x,y]=at(m,ax+(side==='R'?1:-1)*(24+35*this.longShin)*this.move,ay-(far?18:0)*depth);
     const r1=hypot(bx-ax,by-ay),r2=hypot(fx-bx,fy-by);
     // Ease into full extension. Hard-clamping a straight knee makes its
     // bend rate singular and causes a one-frame kick at heel contact.
-    const target=hypot(tx-x,ty-y),limit=r1+r2-.001,soft=.26*r2*this.move;
+    const target=hypot(tx-x,ty-y),limit=r1+r2-.001,soft=(.26-.15*this.longShin)*r2*this.move;
     const dist=target>limit-soft && soft>0 ?
       limit-soft*Math.exp(-(target-limit+soft)/soft) : clamp(target,Math.abs(r1-r2)+.01,limit);
     // Most knee flexion is toward the camera in this front view. Solve the actual
     // 3-D triangle and project each segment onto the image, keeping its width.
     const along=(dist*dist+r1*r1-r2*r2)/(2*dist);
     const radius=sqrt(Math.max(0,r1*r1-along*along));
-    const bend=side==='R'?1:-1, sideways=radius*blend(bend*(.14+.078*this.fly),(this.right?-1:1)*(.65+.09*this.run-.002*this.clearance),this.move);
+    const bend=side==='R'?1:-1;
+    const flex=ease(12,80,fy-ty-(far?18:0));
+    const projection=blend(.65+.09*this.run,.39+.16*flex+.10*this.run,this.longShin);
+    const sideways=radius*blend(bend*(.14+.078*this.fly),(this.right?-1:1)*projection,this.move);
     const ux=(tx-x)/target,uy=(ty-y)/target;
     const kx=x+ux*along-uy*sideways,ky=y+uy*along+ux*sideways;
     this.depth[b]=sqrt(Math.max(0,radius*radius-sideways*sideways));
     this.segment(a,ax,ay,bx,by,x,y,kx,ky);
     this.segment(b,bx,by,fx,fy,kx,ky,tx,ty);
     // Perspective at the feet. The far sneaker sits on a slightly higher ground line.
-    const far=(side==='R')!==this.right;
     const size=1-this.move*(far?.086:.035)-.08*this.booth;
     this.matrices[f]=rotate([size,0,tx-size*fx,ty-size*fy],fx,fy,roll);
     this.points[f]=[tx,ty];
@@ -322,7 +329,8 @@ export class Player {
     // A short compression after heel strike, then the pelvis vaults over the planted leg.
     const load=.5+.5*cos(phase*2-.82);
     const jump=run*18*(1-load);
-    const y=2+2.4*breath+pre*32+land*26+walk*(4+15*load+run*(5+9*load))-jump-up+pat*11+15*bounce+4*loadBeat+70*seat+this.seatDrop*desk+25*sleep;
+    const compression=4+15*load+run*(5+9*load)-this.longShin*(9+5*load)*(1-run);
+    const y=2+2.4*breath+pre*32+land*26+walk*compression-jump-up+pat*11+15*bounce+4*loadBeat+70*seat+this.seatDrop*desk+25*sleep;
     this.ground={x,up:up+jump};
     const hipAngle=.016*dir*walk*pace+.009*sin(t*1.25)+.021*fly*sin(beat);
     this.bone('hips',hipAngle+.052*sway,x+17*sway,y);
@@ -392,14 +400,14 @@ export class Player {
       if(desk>.001)this.seatedArm(side,desk,rock,reach);
       const [,fx,fy]=this.rest['shoe'+side];
       const kick=.5+.5*sin(beat-1.22+opp);
-      const track=(this.rest.shoeL[1]+this.rest.shoeR[1])/2-sign*19.5;
+      const track=(this.rest.shoeL[1]+this.rest.shoeR[1])/2-sign*(19.5-14*this.longShin);
       let tx=blend(fx,track+dir*along,walk)+fly*(x-sign*(23+kick*24));
       let ty=fy-walk*(lift+(back?(this.claude?25:16):0))-up-fly*(13+33*kick);
       let ankle=sign*fly*(.13+.19*kick)+dir*walk*roll;
-      // Give longer shins a higher return arc at the passing pose. Leave
-      // the planted foot, fore-aft travel and the duration of support intact.
-      const arc=sin(PI*pass)**2;
-      ty-=walk*this.clearance*((back?.15:0)+arc*((back?.44:1.20)+.05*run));
+      // Clear the supporting shoe late in the return, without a high marching
+      // kick. Keep the travel and the horizontal speed of contact unchanged.
+      const arc=bell(pass,.12,.46,.64,1);
+      ty-=walk*this.clearance*((back?.045:0)+arc*((back?.09:.72)+.15*run));
       if(this.stop){
         const [lastX,lastY]=this.stop[side];
         ankle=blend(this.stop['angle'+side],ankle,ease(0,.18,local));
@@ -503,10 +511,12 @@ export class Player {
     const pose=this.handPose(r?'R':'L'),seated=this.deskSleeves&&this.booth>.5;
     let opacity=1;
     const profileShoe=this.move>=.39;
-    if(id==='shoe_L')opacity=+(!profileShoe||this.right);
-    if(id==='shoe_R'||id==='shoe_R_lining')opacity=+(!profileShoe||!this.right);
-    if(id==='shoe_L_stride'||id==='shoe_L_lining')opacity=+(profileShoe&&!this.right);
-    if(part.meta.reverseBoot)opacity=+(profileShoe&&this.right);
+    // The red panda’s low-top side view is registered to both ankles.
+    const profileLeft=profileShoe&&(!this.right||this.panda),profileRight=profileShoe&&(this.right||this.panda);
+    if(id==='shoe_L')opacity=+!profileLeft;
+    if(id==='shoe_R'||id==='shoe_R_lining')opacity=+!profileRight;
+    if(id==='shoe_L_stride'||id==='shoe_L_lining')opacity=+profileLeft;
+    if(part.meta.reverseBoot)opacity=+profileRight;
     if(id==='hand_R')opacity=Number(pose==='free'&&open===0);
     if(id==='hand_L')opacity=Number(pose==='free');
     if(keys)opacity=Number(pose==='keys');
@@ -557,8 +567,13 @@ export class Player {
       const over=this.jacket?7:3;
       hem={wx,wy,u,v,a,s,tx:tx+over*(u*a-v*s),ty:ty+over*(u*s+v*a)}
     }
+    const farBoot=this.panda&&profileShoe&&id.startsWith('shoe_')&&(id[5]==='R')!==this.right;
     for(let i=0;i<src.length;i+=2){
       let x=src[i],y=src[i+1];
+      if(farBoot){
+        const pivot=this.rest[bone][1];
+        x=pivot-.92*(x-pivot)
+      }
       if(lid){
         const [,cx,cy]=this.rest['eye'+(isRight?'R':'L')];
         const line=this.panda?cy+(isRight?10:15)+(x-cx)*(isRight?.056:-.06):this.claude?cy+13+(isRight?1:-1)*(x-cx)*.08:this.star?cy+16-(x-cx)*.12:(isRight?442:405)-(x-(isRight?438:578))*(isRight?.04:.24);
@@ -628,9 +643,22 @@ export class Player {
       }
       if(cuff){
         const {cx,cy,tx,ty,u,v,length}=cuff,dx=x-cx,dy=(y-cy)*length;
-        // The waist follows the pelvis. The cuff is a rigid cross section
-        // of this thigh. It never mixes with the opposite thigh.
-        const w=ease(cy-144,cy-36,y)*ease(.015,.76,this.move);
+        // Both panels share one waist. Keep the fit of the short-legged
+        // models, with less tug at the opening of a loose pair of shorts.
+        let w=ease(cy-144,cy-36,y)*ease(.015,.76,this.move);
+        if(this.looseShorts){
+          // A loose short has a common seat. Lock the inseam and leave only
+          // a little fabric response at the side stripes and the lower edge.
+          const {seam,half,waist,fork,fold}=part.meta.hem;
+          const t=(x-seam)/half;
+          const sideView=ease(waist,fork,y)*this.move;
+          px+=sideView*half*((this.right?1:-1)*(.24-.17*t*t)-.16*t);
+          // Bring the two inner edges together over the hidden upper leg.
+          const close=ease(fork-20,cy-38,y)*(1-.57*ease(cy-22,cy,y));
+          px+=fold*2*close*(1-ease(.05,.28,Math.abs(t)))*this.move;
+          const edge=ease(.09,.65,Math.abs(t))*ease(cy-half*.58,cy,y);
+          w*=edge*(.07+.025*this.run)
+        }
         px=blend(px,tx+dx*u-dy*v,w);
         py=blend(py,ty+dx*v+dy*u,w)
       }
