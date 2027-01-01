@@ -13,8 +13,9 @@ AppMutex=Local\WhiteDragonPet.2.4
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 DisableDirPage=no
-UninstallDisplayIcon={app}\WhiteDragonPet.exe
+UninstallDisplayIcon={app}\petstudio.ico
 SetupIconFile=..\开发源码\petstudio.ico
+ChangesAssociations=yes
 OutputDir={#Work}\..\..\release-win
 OutputBaseFilename=PetStudio-3.0.0-win-x64-Setup
 Compression=lzma2/fast
@@ -31,6 +32,7 @@ Name: desktopicon; Description: "在桌面创建「桌伴工坊 · PetStudio」�
 
 [Files]
 Source: "{#AppDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "..\开发源码\petstudio.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Work}\MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
 
 [InstallDelete]
@@ -38,8 +40,8 @@ Type: files; Name: "{userprograms}\小白龙 · 桌面伙伴.lnk"
 Type: files; Name: "{userdesktop}\小白龙 · 桌面伙伴.lnk"
 
 [Icons]
-Name: "{userprograms}\桌伴工坊 · PetStudio"; Filename: "{app}\WhiteDragonPet.exe"
-Name: "{userdesktop}\桌伴工坊 · PetStudio"; Filename: "{app}\WhiteDragonPet.exe"; Tasks: desktopicon
+Name: "{userprograms}\桌伴工坊 · PetStudio"; Filename: "{app}\WhiteDragonPet.exe"; IconFilename: "{app}\petstudio.ico"
+Name: "{userdesktop}\桌伴工坊 · PetStudio"; Filename: "{app}\WhiteDragonPet.exe"; IconFilename: "{app}\petstudio.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\WhiteDragonPet.exe"; Description: "启动桌伴工坊 · PetStudio"; Flags: postinstall skipifsilent nowait

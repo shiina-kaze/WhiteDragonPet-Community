@@ -53,7 +53,8 @@ sealed class Team(string root, bool testing)
         }
         await Task.WhenAll(Pets.Select(p => p.Ready.Task)).WaitAsync(TimeSpan.FromSeconds(55));
         if (Pets.All(p => p.P.X == null)) Gather();
-        Tray.Icon = Drawing.Icon.ExtractAssociatedIcon(System.Environment.ProcessPath!);
+        using (var iconStream = Application.GetResourceStream(new Uri("pack://application:,,,/petstudio.ico"))!.Stream)
+            Tray.Icon = new Drawing.Icon(iconStream, Forms.SystemInformation.SmallIconSize);
         Tray.Text = "桌伴工坊 · PetStudio"; Tray.DoubleClick += (_, _) => Contacts();
         Tray.ContextMenuStrip = new Forms.ContextMenuStrip();
         Tray.ContextMenuStrip.Opening += (_, e) => { BuildTray(); e.Cancel = false; }; BuildTray(); Tray.Visible = true;
