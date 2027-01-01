@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <ApplicationIcon>..\开发源码\petstudio.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>3.0.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>桌伴工坊 · PetStudio</Product>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Nullable>enable</Nullable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+    <PlayerDir>..\验收\桌面伙伴\桌伴工坊.app\Contents\Resources</PlayerDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.9" />
+    <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="2.1.11" />
+    <PackageReference Include="System.Speech" Version="10.0.9" />
+    <Content Include="$(PlayerDir)\player.js;$(PlayerDir)\contract.json;$(PlayerDir)\dragon.zip;$(PlayerDir)\gemini.zip;$(PlayerDir)\deepseek.zip;$(PlayerDir)\claude.zip;$(PlayerDir)\LangCore-LICENSE.txt;..\分层骨骼\vendor\langcore\NOTICE.md;host.html" Link="Player\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\NOTICE.md;..\LICENSE" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)microsoft.web.webview2\1.0.4402.50\LICENSE.txt;$(NuGetPackageRoot)microsoft.web.webview2\1.0.4402.50\NOTICE.txt" Link="Licenses\WebView2\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Resource Include="..\开发源码\petstudio.ico" Link="petstudio.ico" />
+  </ItemGroup>
+</Project>

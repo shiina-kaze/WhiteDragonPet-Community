@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src blob:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<style>*{margin:0;overflow:hidden;user-select:none}canvas{position:absolute;inset:0;width:100%;height:100%}</style>
+<canvas id="stage"></canvas><canvas id="joints"></canvas>
+<script>
+const bridge = chrome.webview;
+window.webkit = {messageHandlers:{dragon:bridge}};
+const report = error => bridge.postMessage({error:String(error)});
+addEventListener('error', e=>report(e.message+' '+e.lineno));
+addEventListener('unhandledrejection', e=>report(e.reason));
+console.error = (...a)=>report(a.join(' '));
+let context, current;
+function stopAudio(){
+  if(!current)return;
+  const {audio,meter,node,gain,analyser}=current;
+  current=null;
+  clearInterval(meter);
+  audio.pause();
+  node.disconnect(); analyser.disconnect(); gain.disconnect();
+  URL.revokeObjectURL(audio.src);
+  dragon.speak(0);
+}
+async function playAudio(id,data,volume,speed){
+  stopAudio();
+  try {
+    context ??= new AudioContext();
+    const bytes=Uint8Array.from(atob(data), c=>c.charCodeAt(0));
+    const audio=new Audio(URL.createObjectURL(new Blob([bytes],{type:bytes[0]===82?'audio/wav':'audio/mpeg'})));
+    audio.playbackRate=speed/100;
+    const node=context.createMediaElementSource(audio),analyser=context.createAnalyser(),gain=context.createGain();
+    gain.gain.value=volume/100;
+    node.connect(analyser).connect(gain).connect(context.destination);
+    const samples=new Float32Array(analyser.fftSize);
+    let peak=0;
+    const meter=setInterval(()=>{
+      analyser.getFloatTimeDomainData(samples);
+      const rms=Math.sqrt(samples.reduce((sum,x)=>sum+x*x,0)/samples.length);
+      const energy=Math.min(1,Math.max(0,(20*Math.log10(rms)+43)/33));
+      peak=Math.max(peak,energy);
+      dragon.speak(energy);
+    },1000/24);
+    current={id,audio,node,analyser,gain,meter};
+    function finish(error){
+      if(current?.id!==id)return;
+      stopAudio();
+      bridge.postMessage({audio:{id,peak,error}});
+    }
+    audio.onended=()=>finish();
+    audio.onerror=()=>finish('语音无法播放。');
+    await context.resume();
+    if(current?.id===id)await audio.play();
+  } catch(e){
+    if(current && current.id!==id)return;
+    stopAudio();
+    bridge.postMessage({audio:{id,error:String(e)}});
+  }
+}
+bridge.addEventListener('message', ({data})=>{
+  if (data.rig) {
+    window.payload=data;
+    window.persona=data.rig.modelName;
+    window.probeMode=data.probe;
+    const script=document.createElement('script');
+    script.src='player.js';
+    script.onerror=()=>report('player.js');
+    document.head.appendChild(script);
+  } else {
+    for(const [method,...args] of data){
+      if(method==='playAudio')playAudio(...args);
+      else if(method==='stopAudio')stopAudio();
+      else dragon[method](...args);
+    }
+  }
+});
+bridge.postMessage({boot:true});
+</script></html>
