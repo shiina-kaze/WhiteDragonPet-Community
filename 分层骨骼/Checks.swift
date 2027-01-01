@@ -615,7 +615,10 @@ private func checkSpeech() throws {
     }
     let price=TokenPrice(input:2,output:8,cached:1)
     guard abs(price.cost(rows[0].1)-0.00046)<1e-10,TokenPrice.reference("openai/gpt-4o-mini-2024")?.input==1.08,
-          TokenPrice.reference("gpt-4o")?.input==18 else{throw Problem("缓存扣减或单价前缀错误")}
+          TokenPrice.reference("gpt-4o")?.input==18,TokenPrice.reference("kimi-k3.1-pro")?.input==13,
+          TokenPrice.reference("MiniMax-M4")?.output==20,TokenPrice.reference("grok-4.7")?.input==14.4,
+          TokenPrice.reference("mistral-small-latest")?.input==1.08,TokenPrice.reference("openrouter/free")?.input==0,
+          TokenPrice.reference("deepseek/deepseek-r1:free")?.output==0 else{throw Problem("缓存扣减或单价前缀错误")}
     let url=dir.appendingPathComponent(UUID().uuidString)
     defer{try? FileManager.default.removeItem(at:url)}
     let l=UsageLedger(file:url)

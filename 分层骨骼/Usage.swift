@@ -27,16 +27,60 @@ struct TokenPrice:Codable,Equatable {
     func cost(_ t:TokenUsage)->Double {
         (input*Double(t.input)+output*Double(t.output)+cached*Double(t.cached))/1_000_000
     }
-    // Illustrative CNY per million, longest prefix wins. Custom rates belong to a profile and model.
+    // Reference CNY per million tokens [input, output, cached read] (USD rates converted at 7.2 CNY/USD).
+    // Longest prefix wins; custom rates belong to each profile + model.
     static let rates:[String:[Double]]=[
-        "gpt-4o-mini":[1.08,4.32,0.54],"gpt-4o":[18,72,9],"gpt-4.1-mini":[2.88,11.52,0.72],
-        "gpt-4.1":[14.4,57.6,3.6],"gpt-5-mini":[1.8,14.4,0.18],"gpt-5":[9,72,0.9],
-        "deepseek":[2,3,0.2],"claude-haiku":[7.2,36,0.72],"claude-opus":[36,180,3.6],
-        "claude":[21.6,108,2.16],"gemini-2.5-pro":[9,72,0.9],"gemini":[2.16,18,0.216],
-        "qwen-turbo":[0.3,0.6,0.06],"qwen":[0.8,2,0.16],"glm":[4,16,0.8]
+        // OpenAI
+        "gpt-6.3-astra":[57.6,288,2.88],"gpt-6.2-astra":[57.6,288,2.88],
+        "gpt-6.2-sol":[14.4,72,0.72],"gpt-6.1-sol":[14.4,72,0.72],
+        "gpt-6.1-terra":[7.2,36,0.36],"gpt-6-luna":[0.72,3.6,0.072],
+        "gpt-5.4-pro":[216,1296,21.6],"gpt-5.4-mini":[5.4,32.4,0.54],"gpt-5.4-nano":[1.44,9,0.144],"gpt-5.4":[18,108,1.8],
+        "gpt-5.2":[12.6,100.8,1.26],"gpt-5-mini":[1.8,14.4,0.18],"gpt-5-nano":[0.36,2.88,0.036],"gpt-5":[9,72,0.9],
+        "gpt-4.1-mini":[2.88,11.52,0.72],"gpt-4.1-nano":[0.72,2.88,0.18],"gpt-4.1":[14.4,57.6,3.6],
+        "gpt-4o-mini":[1.08,4.32,0.54],"gpt-4o":[18,72,9],
+        "o4-mini":[7.92,31.68,1.98],"o3-mini":[7.92,31.68,3.96],"o3":[14.4,57.6,3.6],
+        // Anthropic Claude
+        "claude-opus-5":[28.8,144,1.44],"claude-sonnet-5":[14.4,72,0.72],"claude-haiku-5":[0.72,3.6,0.072],
+        "claude-opus":[28.8,144,1.44],"claude-sonnet":[14.4,72,0.72],"claude-haiku":[5.76,28.8,0.576],"claude":[14.4,72,0.72],
+        // Google Gemini
+        "gemini-4-carbon":[28.8,144,2.88],"gemini-4-neon":[21.6,108,2.16],
+        "gemini-4-hydrogen":[10.8,54,1.08],"gemini-helium":[10.8,54,1.08],
+        "gemini-3.8-flash":[5.4,27,0.54],"gemini-3.6-flash":[5.4,27,0.54],"gemini-3.5-flash-lite":[2.16,18,0.216],
+        "gemini-3.1-pro":[14.4,86.4,1.44],"gemini-3-pro":[14.4,86.4,1.44],
+        "gemini-2.5-pro":[9,72,0.9],"gemini-2.5-flash-lite":[0.72,2.88,0.072],"gemini-2.5-flash":[2.16,18,0.216],
+        "gemini-2.0-flash":[0.72,2.88,0.18],"gemini":[2.16,18,0.216],
+        // DeepSeek
+        "deepseek-v4-pro":[9,27,0.3],"deepseek-flash":[2,8,0.04],"deepseek":[2,3,0.2],
+        // 通义千问 Qwen
+        "qwen3-max":[2.5,10,0.5],"qwen-max":[2.5,10,0.5],"qwen3.5-plus":[0.8,4.8,0.16],"qwen-plus":[0.8,4.8,0.16],
+        "qwen3-vl-plus":[1,10,0.2],"qwen-vl-plus":[1,10,0.2],"qwen-flash":[0.8,2,0.16],
+        "qwen-turbo":[0.37,1.47,0.07],"qwen-long":[0.5,2,0.1],"qwen":[0.8,2,0.16],
+        // Kimi / Moonshot
+        "kimi-k3.2-flash":[2,8,0.04],"kimi-k3.1-pro-highspeed":[26,136,1.3],"kimi-k3.1-pro":[13,68,1.3],
+        "kimi-k2.5":[4,21,0.7],"kimi-k2":[4,21,0.7],"kimi":[4,16,0.7],
+        "moonshot-v1-128k":[60,60,12],"moonshot-v1-32k":[24,24,4.8],"moonshot-v1-8k":[12,12,2.4],"moonshot":[12,12,2.4],
+        // 智谱 GLM
+        "glm-5.4":[8,28,2],"glm-5":[8,28,2],"glm-4.7-flash":[0,0,0],"glm-4.5-flash":[0,0,0],"glm-4-flash":[0,0,0],
+        "glm-4.7":[4,16,0.8],"glm-4.5-air":[0.8,2,0.16],"glm-4.5":[4,16,0.8],"glm":[4,16,0.8],
+        // 豆包 · 火山方舟
+        "doubao-seed-lite":[0.3,2,0.06],"doubao-1-5-lite":[0.3,2,0.06],"doubao-lite":[0.3,2,0.06],
+        "doubao-seed":[3.2,16,0.64],"doubao-1-5-pro":[3.2,16,0.64],"doubao-pro":[3.2,16,0.64],"doubao":[0.8,2,0.16],
+        // 腾讯混元
+        "hunyuan-lite":[0,0,0],"hunyuan-t1":[1,4,0.2],"hunyuan-turbos":[0.8,2,0.16],"hunyuan-turbo":[0.8,2,0.16],"hunyuan":[1,4,0.2],
+        // MiniMax
+        "minimax-m4":[5,20,0.3],"minimax-m3":[2.1,8.4,0.42],"minimax-m2":[2.1,8.4,0.42],"minimax":[2.1,8.4,0.42],
+        // xAI Grok
+        "grok-4.7":[14.4,43.2,3.6],"grok-4.5":[14.4,43.2,2.16],"grok-4.3":[9,18,1.44],"grok-4.20":[9,18,1.44],
+        "grok-4.1-fast":[1.44,3.6,0.36],"grok-4-fast":[1.44,3.6,0.36],"grok-3-mini":[2.16,3.6,0.54],"grok":[14.4,43.2,3.6],
+        // Mistral
+        "mistral-large-4":[5.04,15.12,0.504],"mistral-large":[3.6,10.8,0.36],
+        "mistral-medium":[10.8,54,1.08],"mistral-small":[1.08,4.32,0.108],"mistral":[1.08,4.32,0.108]
     ]
     static func reference(_ model:String)->Self? {
-        let name=model.lowercased().split(separator:"/").last.map(String.init) ?? ""
+        let lower=model.lowercased().trimmingCharacters(in:.whitespacesAndNewlines)
+        if lower.hasSuffix(":free") || lower=="openrouter/free" || lower=="free" {return Self(input:0,output:0,cached:0)}
+        let tail=lower.split(separator:"/").last.map(String.init) ?? ""
+        let name=tail.split(separator:":").first.map(String.init) ?? tail
         guard let key=rates.keys.filter({name.hasPrefix($0)}).max(by:{$0.count<$1.count}),let p=rates[key] else{return nil}
         return Self(input:p[0],output:p[1],cached:p[2])
     }
