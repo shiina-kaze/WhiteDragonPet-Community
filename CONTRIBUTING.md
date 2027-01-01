@@ -2,13 +2,13 @@
 
 ## 第一次添加
 
-在[发行页](https://github.com/shiina-kaze/WhiteDragonPet/releases/tag/v2.5.1)下载 paper-crane.zip，保留压缩文件。在「通讯录 → 导入」选中它，核对作者、版本与人设，点「添加伙伴」。点头像聊天，点齿轮选工作站和对话服务。示例纸鸢沿用龙帽原画，展示独立的台词和房间。
+在[发行页](https://github.com/shiina-kaze/WhiteDragonPet/releases/tag/v2.6.0)下载 paper-crane.zip，保留压缩文件。在「通讯录 → 导入」选中它，核对作者、版本与人设，点「添加伙伴」。点头像聊天，点齿轮选工作站和对话服务。示例纸鸢沿用龙帽原画，展示独立的台词和房间。
 
 ![成功添加纸鸢后的通讯录](docs/import.png)
 
 ## 做一个新伙伴
 
-按 [角色制作指南](docs/角色制作.md) 安装完整的 layered-pet-rig。先用图像模型画全身稿，确认具体版本后再拆层绑骨。导出前对照 [动作验收表](skills/layered-pet-rig/references/acceptance.md) 检查起步、膝盖、袖口、触碰和坐姿。
+按 [角色制作指南](docs/角色制作.md) 启用小屋内置的 layered-pet-rig 或使用独立版。先用图像模型画全身稿，确认具体版本后再拆层绑骨。导出前对照 [动作验收表](skills/layered-pet-rig/references/acceptance.md) 检查起步、膝盖、袖口、触碰和坐姿。
 
 ## 更新与排错
 

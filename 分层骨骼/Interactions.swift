@@ -152,6 +152,7 @@ extension Dragon {
         m.addItem(.separator())
         add(voice.armed ? "关闭语音唤醒":"开启语音唤醒",71,voice.armed)
         jobs.populate(m,target:self)
+        add("Codex 角色制作…",91,(try? CreatorSkill().state()) == .linked)
         let group=submenu("同屏伙伴")
         add("ChatGPT · 小白龙",83,onDesktop,group)
         for (i,p) in Persona.guests.enumerated(){add(p.platform+" · "+p.name,1000+i,companions[p]?.onDesktop==true,group)}
@@ -173,6 +174,7 @@ extension Dragon {
         if tag==40 {if let leader {leader.toggle(role)}else{NSApp.terminate(nil)};return}
         guard ready else{return}
         switch tag {
+        case 91:creatorSkill()
         case 10:bones.toggle();run("dragon.toggle(\(bones))")
         case 11:paused.toggle();run("dragon.pause(\(paused))")
         case 12:

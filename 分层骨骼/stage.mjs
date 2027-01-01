@@ -10,7 +10,8 @@ const stage=document.querySelector('#stage'), joints=document.querySelector('#jo
 const manual=window.captureMode===true,host=window.webkit?.messageHandlers?.dragon;
 const identity=window.payload.id??window.payload.card?.id;
 const manifest=parseRigManifest(DRAGON_RIG,DRAGON_RIG.modelName);
-const player=new Player(DRAGON_SKIN,window.persona,identity==='claude'&&DRAGON_RIG.version==='1.0.1');
+const player=new Player(DRAGON_SKIN,window.persona,identity==='claude'&&DRAGON_RIG.version==='1.0.1',
+  identity==='claude'&&DRAGON_RIG.version==='2.0.0');
 // Extra poses live with the furniture. Do not change the 42-layer pack
 // contract or put another character's clothes on an imported avatar.
 const art=SEATED_ART;
@@ -56,6 +57,7 @@ function overlay(){
   for(const s of ['R','L'])chains.push(['hips','thigh'+s,'knee'+s,'shoe'+s,'toe'+s],
     ['chest','shoulder'+s,'elbow'+s,'wrist'+s,'hand'+s],
     ['chest','wing'+s,'fan'+s,'wingTip'+s],['cord'+s,'bead'+s],['eye'+s,'gaze','jaw']);
+  if(player.panda)chains.push(['chest','charm']);
   for(const line of chains){
     const pts=line.map(n=>player.points[n]);
     ctx.beginPath();for(const [x,y] of pts)ctx.lineTo(x,y);
@@ -67,7 +69,7 @@ function overlay(){
     }
   }
 }
-let walking=false,mirror=false,seated=false,requestedMirror=false;
+let orderRight=false,walking=false,mirror=false,seated=false,requestedMirror=false;
 const localX=x=>mirror?innerWidth-x:x;
 function pickAt(x,y){
   const r=stage.getBoundingClientRect(),k=size();
@@ -82,7 +84,8 @@ function draw(){
     mirror=flip;
     for(const c of [stage,joints])c.style.transform=flip?'scaleX(-1)':'';
   }
-  if(turns!==walking || seated!==atDesk){
+  if(turns!==walking || seated!==atDesk || orderRight!==player.right){
+    orderRight=player.right;
     seated=atDesk;
     walking=turns;
     const layer=id=>manifest.parts.find(p=>p.id===id).zIndex;
@@ -171,7 +174,7 @@ async function boot(){
     const b=manifest.parts.find(p=>p.id==='leg_'+side+'_sock').bounds;
     return b.x+b.w/2
   };
-  const ankleAxis=ankle('R')+ankle('L');
+  const ankleAxis=player.panda?player.rest.shoeR[1]+player.rest.shoeL[1]:ankle('R')+ankle('L');
   for(const type of ['stride','lining']){
     const part=manifest.parts.find(p=>p.id==='shoe_L_'+type),id='shoe_R_'+type+'_walk';
     const img=new Image();img.src=part.src;await img.decode();

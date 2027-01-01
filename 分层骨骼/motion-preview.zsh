@@ -6,7 +6,7 @@ d=$(mktemp -d)
 trap 'rm -rf -- "$d"' EXIT
 jobsToWait=()
 for name in dragon gemini deepseek claude; do
- "$out/桌伴小屋.app/Contents/MacOS/Dragon" --capture "$d/walk-$name" motion "$name" > "$d/qa-$name.log" &
+ "$out/桌伴小屋.build/Contents/MacOS/Dragon" --capture "$d/walk-$name" motion "$name" > "$d/qa-$name.log" &
  jobsToWait+=($!)
 done
 for job in "${jobsToWait[@]}"; do wait "$job"; done

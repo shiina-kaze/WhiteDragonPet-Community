@@ -234,6 +234,7 @@ final class Surface: NSView {
                 restoreTeam()
                 watchStations()
                 showContacts()
+                DispatchQueue.main.async { self.creatorSkill(firstRun:true) }
             }else{
                 captain.coordinate()
             }

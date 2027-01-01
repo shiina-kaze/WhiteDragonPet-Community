@@ -3,7 +3,7 @@ from pathlib import Path
 import shutil,sys,tempfile
 here = Path(__file__).resolve().parent
 out = here.parent / "验收/桌面伙伴"
-assets = out / "桌伴小屋.app/Contents/Resources"
+assets = out / ("桌伴小屋.build" if sys.platform=="darwin" else "桌伴小屋.app") / "Contents/Resources"
 sys.path.insert(0,str(here.parent / "skills/layered-pet-rig/scripts"))
 import pet
 shutil.copyfile(pet.ASSETS/"dragon.json",assets/"contract.json")

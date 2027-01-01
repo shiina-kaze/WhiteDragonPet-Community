@@ -3,11 +3,44 @@ import WebKit
 
 // Exercise the shipping view hierarchy and rendering path, with fixed animation time and no user data.
 extension Dragon {
+    func checkCreatorSkill() throws {
+        let fm=FileManager.default,root=output!.appendingPathComponent("SkillTest-"+UUID().uuidString)
+        let testApp=root.appendingPathComponent("Applications/桌伴小屋.app")
+        let link=CreatorSkill(home:root,app:testApp)
+        try fm.createDirectory(at:link.target.deletingLastPathComponent(),withIntermediateDirectories:true)
+        defer {try? fm.removeItem(at:root)}
+        let packaged=CreatorSkill().target
+        try fm.createSymbolicLink(at:link.target,withDestinationURL:packaged)
+        try link.connect()
+        try link.connect()
+        guard try link.state() == .linked else {throw Problem("重复启用失败")}
+        // Replacement of the app should expose the new files without another install.
+        try fm.removeItem(at:link.target)
+        try fm.createDirectory(at:link.target,withIntermediateDirectories:false)
+        let revision=Data("next version".utf8)
+        try revision.write(to:link.target.appendingPathComponent("SKILL.md"))
+        guard try Data(contentsOf:link.slot.appendingPathComponent("SKILL.md"))==revision else {throw Problem("升级后仍为旧版")}
+        try link.disconnect()
+        try fm.removeItem(at:link.target)
+        try fm.createSymbolicLink(at:link.target,withDestinationURL:packaged)
+        for url in [link.legacy,link.slot] {
+            try fm.createDirectory(at:url,withIntermediateDirectories:true)
+            let custom=url.appendingPathComponent("SKILL.md")
+            try revision.write(to:custom)
+            guard try link.state() == .custom(url) else {throw Problem("未发现独立版")}
+            var rejected=false
+            do {try link.connect()} catch is Problem {rejected=true}
+            guard rejected,try Data(contentsOf:custom)==revision else {throw Problem("覆盖了自定义制作工具")}
+            try fm.removeItem(at:url)
+        }
+        print("PASS bundled skill, first use, idempotence, in-place update, disconnect and custom installs")
+    }
     func selfTest(){
         output=URL(fileURLWithPath:CommandLine.arguments[2],isDirectory:true)
         Task{
             do {
                 try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
+                try checkCreatorSkill()
                 let result=try await web.evaluateJavaScript("""
                 (()=>{
                   const d=dragon,r=innerHeight*.828/1402;
@@ -184,7 +217,7 @@ extension Dragon {
             """) as! [String]
             let required:Set<String>=["head","horn","cheek","hand","body","charm","shoe","tail"]
             guard required.isSubset(of:zones) else{throw Problem(role.name+"触碰缺失 "+required.subtracting(zones).joined(separator:","))}
-            guard zones.contains("wing") == (role == .deepseek) else{throw Problem("肩部或鲸鳍响应错误")}
+            guard zones.contains("wing") == (role == .deepseek || role == .claude) else{throw Problem("肩部或鲸鳍响应错误")}
             print("PASS",role.name,zones)
             try await guest.pose(role.name+"·挥手","dragon.react('wave');dragon.sample(1.35)")
             _=try await guest.web.evaluateJavaScript("dragon.probeStep(2.4)")

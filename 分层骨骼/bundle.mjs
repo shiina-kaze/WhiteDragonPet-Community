@@ -13,6 +13,16 @@ function crop(img,w,h,x,y,angle,scale){
   c.drawImage(img,-x,-y);
   return surface.toDataURL()
 }
+// Use the lower half of the approved jacket, registering the cuff at the
+// wrist. The shoulder stripe belongs to the upper arm, behind the elbow.
+function radioSleeve(img){
+  const surface=createCanvas(312,492),c=surface.getContext('2d');
+  c.scale(2,2);
+  c.beginPath();c.roundRect(0,0,156,240,[0,0,73,73]);c.clip();
+  c.translate(78,20);c.rotate(Math.PI-.06);c.scale(.59,.53);
+  c.drawImage(img,-283,-1233);
+  return surface.toDataURL()
+}
 const seatedArt={
   R:crop(hands,96,104,538,521,Math.PI,.186),
   L:crop(hands,80,124,1792,417,-Math.PI/2,.185),
@@ -20,7 +30,7 @@ const seatedArt={
     dragon:crop(sleeves,156,246,331,61,0,.282),
     gemini:crop(sleeves,156,246,887,61,0,.282),
     deepseek:crop(sleeves,156,246,1442,61,0,.282),
-    claude:crop(await art('claude-seated'),156,246,490,100,0,.158)
+    claude:radioSleeve(await art('radioparts'))
   }
 };
 const res=path.join(app,'Contents/Resources');

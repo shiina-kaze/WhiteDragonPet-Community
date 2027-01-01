@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>桌伴小屋 · 四人动作预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4eee5;color:#39281f;font:15px system-ui,-apple-system,"PingFang SC",sans-serif;min-height:100svh;display:grid;place-items:center}main{width:min(98%,1620px);margin:16px auto}#screen{display:block;margin:auto;max-width:100%;max-height:calc(100svh - 100px);border-radius:18px;box-shadow:0 2px 12px #764c2812}nav{margin:16px auto 0;display:flex;flex-wrap:wrap;justify-content:center;gap:7px}button{border:1px solid #dacabb;background:#fffaf2;color:#573e33;padding:9px 16px;border-radius:22px;font:inherit;font-weight:520;cursor:pointer}button:hover{border-color:#ab6a46}button:focus-visible{outline:3px solid #c48e70;outline-offset:2px}button[aria-pressed=true]{color:#98391b;background:#ffe0ca;border-color:#e09371}#stop{background:#9e4027;color:white;border-color:transparent}#status,#warn{text-align:center}#warn{color:#952d19}iframe{position:fixed;left:-3400px;top:0;pointer-events:none;border:0} @media(max-width:720px){main{width:100%}#screen{border-radius:0;max-height:calc(100svh - 150px)}button{font-size:14px;padding:8px 12px}nav{margin:12px}}
+</style>
+<main>
+<div id="status">正在加载四位伙伴…</div><div role="alert" id="warn"></div>
+<canvas id="screen" width="2160" height="940" aria-label="四位桌面伙伴的行走、跑步、转身动画"></canvas>
+<nav aria-label="播放控制"><button id="stop">暂停</button><button id="step">下一帧</button><button id="slow">半速</button><button id="single">单人近景</button><button id="pace">切到跑步</button><button id="direction">转身</button><button id="bones">骨骼</button><button id="restart">重播全段</button></nav>
+</main>
+<script id="engine" type="text/plain">/*ENGINE*/</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), showError=e=>{window.errorInfo=String(e.message||e)+' '+(e.stack||'');$('warn').textContent=window.errorInfo};
+window.onerror=(msg,f,l,c,e)=>showError(e||msg+" @"+l+","+c);
+window.onunhandledrejection=e=>showError(e.reason);
+const data=/*PACKS*/;
+const people=data.map(p=>p.name),colors=['#8271af','#9b5092','#3a739c','#c7502a'];
+document.title=people[3]+' · 四人动作预览';
+const art=$('screen'),solo=document.createElement('canvas');
+solo.width=1728;solo.height=1080;
+const cast=[],fps=30,duration=480;
+const blank=document.createElement('canvas');blank.width=blank.height=1;
+async function model(payload,n){
+  const frame=document.createElement('iframe'), size=Math.round((n===3?1240:850)/Math.min(2,devicePixelRatio));
+  frame.width=frame.height=size;frame.tabIndex=-1;frame.setAttribute('aria-hidden','true');
+  const loaded=new Promise(res=>frame.onload=res);
+  frame.srcdoc='<!doctype html><meta charset="utf-8"><style>body{margin:0}canvas{position:absolute;inset:0;width:100%;height:100%}</style><body><canvas id="stage"></canvas><canvas id="joints"></canvas>';
+  document.body.appendChild(frame);await loaded;
+  const w=frame.contentWindow,doc=w.document;
+  payload.seated={R:blank.toDataURL(),L:blank.toDataURL(),sleeves:{}};
+  w.persona=payload.rig.modelName;w.payload=payload;w.captureMode=true;
+  w.onerror=(msg,f,l,c,e)=>showError(e||msg);
+  const script=doc.createElement('script');script.textContent=$('engine').textContent;script.textContent='try{'+script.textContent+'\n}catch(e){window.problem=String(e)+" "+e.stack}';doc.body.appendChild(script);
+  for(let i=0;!w.dragon;i++){
+    if(w.problem||window.errorInfo||i>700)throw Error(payload.id+' '+(w.problem||window.errorInfo||'加载超时'));
+    await new Promise(res=>setTimeout(res,18));
+  }
+  const player=w.dragon;
+  player.play('idle');
+  const feet=payload.rig.parts.filter(p=>p.id==='shoe_R'||p.id==='shoe_L');
+  const base=Math.max(...feet.map(p=>p.bounds.y+p.bounds.h));
+  return {player,stage:doc.querySelector('#stage'),bones:doc.querySelector('#joints'),epoch:0,
+    ground:.564+(base-701)*.828/1402,mid:.5075+(payload.skin.bones.hips[1]-561)*.828/1402};
+}
+const plan=[[15,'walk',false],[121,'walk',true],[192,'run',true],[292,'run',false],[372,'walk',false],[446,'idle',false]];
+let single=false,bones=false,paused=false,slow=false,auto=true,mode='idle',right=false,clock=0,stepNo=0,travel=0,previous=0,turnAt=-99,last=0;
+const seek=(time)=>{
+  for(const a of cast)a.state=a.player.seek(a.epoch+time/fps,bones);
+  const g=cast[3].state.gait;
+  travel+=(g.right?1:-1)*(g.travel-previous);previous=g.travel;clock=time;
+};
+function command(action,direction){
+  if(right!==direction)turnAt=clock;
+  mode=action;right=direction;
+  for(const a of cast){a.player.heading(right);a.player.play(action)}
+  $('pace').textContent=mode==='run'?'切到走路':'切到跑步';
+}
+function advance(to){
+  if(auto)while(stepNo<plan.length && plan[stepNo][0]<=to){
+    const [t,action,dir]=plan[stepNo++];seek(t);command(action,dir);
+  }
+  seek(to);
+}
+function compose(canvas,one){
+  const g=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
+  const N=one?1050:814,floor=one?910:794,center=one?W*.475:W*.495;
+  const drift=(one?406:58)*Math.tanh(travel/(one?965:900)), scroll=drift-travel*N*.828/1402;
+  const gradient=g.createLinearGradient(0,0,0,H);
+  gradient.addColorStop(0,'#fffdf8');gradient.addColorStop(.69,'#fff9ed');gradient.addColorStop(1,'#f4e7d2');
+  g.fillStyle=gradient;g.fillRect(0,0,W,H);
+  g.fillStyle='#f7eddc';g.fillRect(0,floor+34,W, H-floor-34);
+  g.fillStyle='#d5bd9d';g.fillRect(0,floor+34,W,2);
+  for(let i=-1;i<=Math.ceil(W/96)+1;i++){
+    const x=Math.floor(i*96+scroll%96);
+    g.fillStyle='#d5bd9d';g.fillRect(x,floor+34,2,10);
+  }
+  const gait=cast[3].state.gait;
+  const turning=clock-turnAt<18||(clock-turnAt<62&&(right!==gait.right||gait.walk<.72));
+  const phase=turning?'转身':mode==='walk'?'走路':mode==='run'?'跑步':gait.walk>.06?'收步':'站立';
+  function type(txt,x,y,sz,ink,align='left',weight=600){
+    g.font=weight+' '+sz+'px -apple-system, "PingFang SC",sans-serif';g.fillStyle=ink;g.textAlign=align;g.textBaseline='middle';g.fillText(txt,x,y,align==='center'?(one?1030:398):W);
+  }
+  g.fillStyle='#b74925';
+  [19,36,25].forEach((h,i)=>{g.beginPath();g.roundRect(52+14*i,58-h/2,9,h,6);g.fill()});
+  type(one?'单人近景':'四人同场',111,59,32,'#683d29');type('桌伴小屋',W-53,59,27,'#96775e','right',500);
+  g.fillStyle='#d8c0a6';g.fillRect(267,44,2,28);
+  type(phase,293,59,29,'#a74724');
+  if(mode!=='idle'){
+    const x=390,sign=right?1:-1;
+    g.lineWidth=3.8;g.lineCap='round';g.lineJoin='round';g.strokeStyle='#be6841';
+    g.beginPath();g.moveTo(x-16*sign,58);g.lineTo(x+16*sign,58);g.moveTo(x+6*sign,48);g.lineTo(x+16*sign,58);g.lineTo(x+6*sign,68);g.stroke();
+  }
+  for(const i of one?[3]:[0,1,2,3]){
+    const a=cast[i],x=center+(one?0:(i-1.5)*495)+drift,ox=x-N*a.mid,oy=floor-N*a.ground;
+    const rise=a.state.ground.up;
+    const shadow=g.createRadialGradient(0,0,0,0,0,1);
+    shadow.addColorStop(0,'rgba(110,69,44,.26)');shadow.addColorStop(1,'rgba(110,69,44,0)');
+    g.save();g.translate(x,floor-1);g.scale(N*(.197-rise*.0007),N*.024);g.fillStyle=shadow;g.fillRect(-1,-1,2,2);g.restore();
+    g.drawImage(a.stage,ox,oy,N,N);
+    if(bones)g.drawImage(a.bones,ox,oy,N,N);
+    const y=floor+(one?104:92),font=one?37:33;
+    g.font='600 '+font+'px -apple-system,"PingFang SC",sans-serif';
+    const w=Math.min(one?1030:398,g.measureText(people[i]).width);
+    g.fillStyle=colors[i];g.beginPath();g.arc(x-w*.5-14,y-1,7,0,Math.PI*2);g.fill();
+    type(people[i],x+7,y,one?37:33,'#493326','center');
+  }
+  g.fillStyle='#e0ceba';g.fillRect(0,H-6,W,6);
+  if(auto){g.fillStyle='#bc5937';g.fillRect(0,H-6,W*clock/duration,6)}
+}
+function display(){
+  const w=single?1728:2160,h=single?1080:940;
+  if(art.width!==w){art.width=w;art.height=h}
+  compose(art,single);
+}
+function controls(){
+  $('stop').textContent=paused?'播放':'暂停';
+  $('single').textContent=single?'四人同场':(people[3].length>7?'单人近景':'只看'+people[3]);
+  for(const [id,on] of Object.entries({single,bones,slow}))$(id).setAttribute('aria-pressed',String(on));
+}
+function restart(){
+  for(const a of cast){
+    a.player.heading(false);a.player.play('idle');
+    a.epoch=a.player.status.time+1.6;a.state=a.player.seek(a.epoch,bones);
+  }
+  previous=cast[3].state.gait.travel;auto=true;stepNo=clock=travel=0;right=false;turnAt=-99;
+  command('idle',false);seek(0);display();controls();
+}
+function tick(ts){
+  if(!paused){
+    const next=clock+(last?Math.min((ts-last)/1000,.085):0)*fps*(slow?.5:1);
+    if(auto&&next>=duration)restart();else {advance(next);display()}
+  }
+  last=ts;requestAnimationFrame(tick);
+}
+window.rewind=()=>{paused=false;restart()};
+window.checkStatus=()=>({clock,paused,single,mode,right,bones,slow,auto,actualRight:cast[3].state.gait.right,width:art.width,fit:document.body.scrollWidth<=innerWidth});
+window.capture=(i,kind)=>{
+  advance(i);
+  const out={trace:JSON.stringify({i,mode,right,travel,states:cast.map(a=>a.state)})};
+  const png=canvas=>canvas.toDataURL('image/png').split(',')[1];
+  if(kind==='raw'||kind==='pilot')out.raw=png(cast[3].stage);
+  if(kind==='film'||kind==='pilot'){compose(art,false);compose(solo,true);out.four=png(art);out.solo=png(solo)}
+  return out;
+};
+async function run(){
+  cast.push(...await Promise.all(data.map(model)));$('status').hidden=true;
+  seek(0);display();controls();
+  $('stop').onclick=()=>{paused=!paused;controls()};
+  $('slow').onclick=()=>{slow=!slow;controls()};
+  $('single').onclick=()=>{single=!single;controls();display()};
+  $('bones').onclick=()=>{bones=!bones;seek(clock);controls();display()};
+  $('step').onclick=()=>{paused=true;if(auto&&clock+1>=duration)restart();else {advance(clock+1);display();controls()}};
+  $('restart').onclick=window.rewind;
+  $('pace').onclick=()=>{auto=false;command(mode==='run'?'walk':'run',right);paused=false;controls()};
+  $('direction').onclick=()=>{auto=false;command(mode==='idle'?'walk':mode,!right);paused=false;controls()};
+  window.onkeydown=e=>{if(e.target.tagName==='BUTTON')return;if(e.code==='Space'){e.preventDefault();$('stop').click()}if(e.code==='ArrowRight')$('step').click()};
+  window.isReady=true;
+  if(!window.isFilm)requestAnimationFrame(tick);
+}
+run().catch(showError);
+</script></html>

@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h}/.."
-app="验收/桌面伙伴/桌伴小屋.app"
+app="验收/桌面伙伴/桌伴小屋.build"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 for name in stage.js gemini.js deepseek.js Portrait.png gemini.png deepseek.png; do
     old="$app/Contents/Resources/$name"
@@ -14,6 +14,11 @@ if [[ ${1:-} != --player ]]; then
 fi
 node 分层骨骼/bundle.mjs
 python3 -B 分层骨骼/packs.py
+zsh 分层骨骼/pack-skill.zsh
+# Extract only this build's deterministic ZIP before signing. Never merge stale files.
+skills="$app/Contents/Resources/Skills"
+if [[ -d "$skills" ]]; then rm -rf -- "$skills"; fi
+unzip -q 验收/桌面伙伴/layered-pet-rig.zip -d "$skills"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 swiftc -target arm64-apple-macos14.0 -O -import-objc-header 分层骨骼/PackArchive.h -larchive -module-cache-path "$work/modules" 分层骨骼/*.swift -o "$app/Contents/MacOS/Dragon"

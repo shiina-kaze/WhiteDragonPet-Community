@@ -5,6 +5,8 @@ import math
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
+sys.dont_write_bytecode = True  # Keep the signed app bundle read-only.
 from bind import read, verify, png_size
 from pet import unpack, digest
 

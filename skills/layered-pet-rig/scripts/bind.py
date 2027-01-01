@@ -120,7 +120,7 @@ def build(spec, source, output=None):
             shutil.copyfile(file,output/target)
         write(output/"rig.json",rig)
         write(output/"skeleton.json",dict(schema=1,bones=ordered,bindings=bindings))
-    print(f'{spec["name"]} · {w}×{h} · {len(bindings)} layers · {len(bones)} bones')
+    return f'动作配置 {spec["name"]} · {w}×{h} · {len(bindings)} 层 · {len(bones)} 骨骼节点'
 
 if __name__ == "__main__":
     args=argparse.ArgumentParser(description=__doc__)
@@ -134,9 +134,9 @@ if __name__ == "__main__":
     check.add_argument("--recipe",type=Path)
     job=args.parse_args()
     if job.mode=="build":
-        build(read(job.recipe),job.source,job.output)
+        print(build(read(job.recipe),job.source,job.output))
     else:
         recipe=layers_from(job.model)
-        build(recipe,job.model)
+        print(build(recipe,job.model))
         if job.recipe:
             write(job.recipe,recipe)

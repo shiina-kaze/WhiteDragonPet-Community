@@ -2,6 +2,8 @@
 """DeskMates character workspace, packer and offline preview. Python 3.10+."""
 import argparse, base64, hashlib, shutil, json, math, re, tempfile, zipfile
 from pathlib import Path
+import sys
+sys.dont_write_bytecode = True  # Keep the signed app bundle read-only.
 from bind import read, write, verify, build, layers_from, png_size
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
@@ -38,6 +40,14 @@ def validate(folder):
     for f in FILES:
         p=folder/f
         verify(p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(folder.resolve()), "缺失或引用外部文件 "+f)
+    validate_model(folder)
+    artwork(folder/"avatar.png",(1122,1402))
+    for file in ("room.png","props.png"): artwork(folder/file,(1254,1254))
+    verify(sum((folder/f).stat().st_size for f in FILES)<=32*MB, "文件总量超过 32 MiB")
+    return card
+
+def validate_model(folder):
+    """Same geometry contract before and after the room and dialogue are made."""
     rig = read(folder/"rig.json")
     verify({p["id"] for p in rig["parts"]}=={x["id"] for x in SPEC["layers"]} and all(p["zIndex"]==i for i,p in enumerate(rig["parts"])), "图层顺序不符")
     verify(len(rig["parts"])==len(PARTS) and all(p["src"]=="parts/"+p["id"]+".png" and p["src"] in PARTS for p in rig["parts"]), "图层名和文件名应与模板对应")
@@ -45,8 +55,6 @@ def validate(folder):
     verify(spec["canvas"] == [1122,1402] and len(spec["layers"])==len(PARTS), "画布或图层数不匹配")
     verify({k:v[0] for k,v in spec["bones"].items()}=={k:v[0] for k,v in SPEC["bones"].items()}, "请保留动作模板骨骼拓扑")
     verify(sum(artwork(folder/f) for f in PARTS)<=12_000_000, "裁图面积过大")
-    artwork(folder/"avatar.png",(1122,1402))
-    for file in ("room.png","props.png"): artwork(folder/file,(1254,1254))
     for k,(_,x,y) in spec["bones"].items():
         verify(0<=x<=1122 and 0<=y<=1402,"骨骼越界 "+k)
         if k.startswith(("elbow","wrist","knee","shoe")):
@@ -57,8 +65,6 @@ def validate(folder):
         if "blend" in layer: verify(1<=len(layer["blend"]["joints"])<=33, "混合关节数不符")
     for xy in spec["face"].values(): verify(0<=xy[0]<=1122 and 0<=xy[1]<=1402, "脸部坐标超出画布")
     build(spec,folder)
-    verify(sum((folder/f).stat().st_size for f in FILES)<=32*MB, "文件总量超过 32 MiB")
-    return card
 
 def unpack(file, folder):
     verify(file.stat().st_size<=32*MB,"ZIP 超过 32 MiB")
@@ -104,7 +110,12 @@ def reviewed(folder):
 
 def approval(folder):
     state=reviewed(folder)
-    verify(state.get("reply","").strip(),"立绘待用户确认。请先展示该版样稿，收到明确回复后才可开始制作。")
+    verify((state.get("reply") or "").strip(),"立绘待用户确认。请先展示该版样稿，收到明确回复后才可开始制作。")
+    if "review" in state:
+        source=folder/state["review"]
+        if source.is_dir():
+            current=reviewed(source)
+            verify(current.get("reply") and current["sha256"]==state["sha256"], "此工程与当前定稿不符，请从新定稿建立独立工程")
     return state
 
 def check_design(folder):
@@ -122,6 +133,9 @@ def check_design(folder):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="action",required=True)
+    match=sub.add_parser("match",help="按重发原图内容查找同一角色的已有评审稿，不改变确认状态")
+    match.add_argument("folder",type=Path)
+    match.add_argument("portrait",type=Path)
     draft=sub.add_parser("draft",help="保存带参考来源的立绘样稿，等待用户评审")
     draft.add_argument("folder",type=Path)
     draft.add_argument("portrait",type=Path)
@@ -129,6 +143,7 @@ def main():
     approve=sub.add_parser("approve",help="仅在用户明确同意这一版立绘后记录用户原话")
     approve.add_argument("folder",type=Path)
     approve.add_argument("--reply",required=True)
+    approve.add_argument("--replaces",type=Path,help="用户明确改选时，指定这名角色原先已确认的样稿目录")
     new=sub.add_parser("init",help="从已确认的样稿建立新角色工程")
     new.add_argument("--design",type=Path,required=True)
     edit=sub.add_parser("edit",help="从已有角色包恢复工程，保留原 ID 和立绘，供维护使用")
@@ -145,6 +160,16 @@ def main():
     view.add_argument("zip",type=Path)
     view.add_argument("html",type=Path)
     args=parser.parse_args()
+    if args.action=="match":
+        target=digest(args.portrait)
+        found=[]
+        for entry in sorted(args.folder.glob("*/design.json")):
+            if read(entry)["sha256"]==target:
+                state=reviewed(entry.parent)
+                found.append(entry.parent)
+                print(entry.parent, "已确认" if state.get("reply") else "未确认")
+        if not found: print("没有逐字节相同的历史稿。请核对画面，保留新附件原件。")
+        return
     if args.action=="draft":
         w,h=png_size(args.portrait)
         verify(w>0 and h>0 and all(src.strip() for src in args.source),"需要有效立绘及参考来源")
@@ -157,6 +182,12 @@ def main():
     if args.action=="approve":
         state=reviewed(args.folder)
         verify(not state["reply"] and args.reply.strip(),"请核对样稿版本与用户确认原话")
+        if args.replaces:
+            old=approval(args.replaces)
+            verify(old["sha256"]!=state["sha256"],"两次立绘相同，无需改选")
+            old.setdefault("history",[]).append(dict(reply=old["reply"],replacedBy=state["sha256"]))
+            old["reply"]=None
+            write(args.replaces/"design.json",old)
         state["reply"]=args.reply.strip()
         write(args.folder/"design.json",state)
         print("已记录用户对本版立绘的确认",args.folder)
@@ -179,6 +210,8 @@ def main():
                 design=args.folder/".design"
                 design.mkdir()
                 shutil.copyfile(args.design/"portrait.png",design/"portrait.png")
+                # Track an adjacent local review so a later selection retires its old workspace.
+                state["review"]=str(args.design.resolve())
                 write(design/"design.json",state)
             write(args.folder/"manifest.json",card)
             write(args.folder/"recipe.json",layers_from(folder))

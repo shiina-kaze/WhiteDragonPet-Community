@@ -4,7 +4,7 @@ cd "$0:A:h/.."
 out=$PWD/验收/桌面伙伴
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-"$out/桌伴小屋.app/Contents/MacOS/Dragon" --capture "$work" listen
+"$out/桌伴小屋.build/Contents/MacOS/Dragon" --capture "$work" listen
 node --input-type=module - "$work/trace.json" "$out/听歌检查.json" <<'JS'
 import fs from 'node:fs';
 import assert from 'node:assert/strict';

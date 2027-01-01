@@ -13,6 +13,6 @@ export const out = path.join(repo,'验收/桌面伙伴');
 export const pkg = path.join(out,'小白龙.langcore');
 export const id = 'white-dragon';
 export const model = path.join(pkg,'characters',id);
-export const app = path.join(out,'桌伴小屋.app');
+export const app = path.join(out, process.platform === 'darwin' ? '桌伴小屋.build' : '桌伴小屋.app');
 export const read = file=>JSON.parse(fs.readFileSync(file,'utf8'));
 export const json = (file,data)=>fs.writeFileSync(file,JSON.stringify(data,null,2)+'\n');
