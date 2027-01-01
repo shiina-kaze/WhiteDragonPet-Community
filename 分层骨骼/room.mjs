@@ -136,7 +136,8 @@ export class Room {
     // All three paintings register the rear edge and the strip at the same height.
     ctx.drawImage(background,12,0,976,1008);
     const floor=window.persona==='gemini'?845:window.persona==='deepseek'?856:872;
-    for(const x of [443,563])shadow(ctx,x,floor,84);
+    const footing=this.p.footSupport;
+    for(const x of [443+footing,563-11*footing])shadow(ctx,x,floor+(873-floor)*footing,84);
     const mask=canvas(200,200).getContext('2d');
     mask.drawImage(this.back,0,0,200,200);
     this.alpha=mask.getImageData(0,0,200,200).data;

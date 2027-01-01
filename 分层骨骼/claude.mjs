@@ -211,7 +211,7 @@ for(const {id,group,grid:[meshCols,meshRows],clipBy,opacity=1,name} of spec){
 }
 writer.writeAvatar(avatar);
 const [headPivot,neckPivot,eyeLCenter,eyeRCenter,mouthCenter]=['head','neck','eyeL','eyeR','jaw'].map(id=>bones[id].slice(1));
-const rig=writer.commit({modelName:'gemini',headPivot,neckPivot,eyeLCenter,eyeRCenter,mouthCenter,version:'2.0.0'});
+const rig=writer.commit({modelName:'gemini',headPivot,neckPivot,eyeLCenter,eyeRCenter,mouthCenter,version:'2.0.1'});
 for(const p of rig.parts){
   p.src='parts/'+p.id+'.png';
   const {x,y,w,h}=p.bounds;
@@ -220,7 +220,7 @@ for(const p of rig.parts){
   if(w<=4||h<=4||tex.width!==w||tex.height!==h)throw Error('Invalid layer '+p.id);
   layers.push({name:p.id+' · '+p.nameZh,left:x,top:y,width:w,height:h,rgba:tex.data,opacity:1,visible:!!p.opacity});
 }
-json(path.join(dir,'rig.json'),rig);json(path.join(dir,'skeleton.json'),{schema:1,bones,bindings});
+json(path.join(dir,'rig.json'),rig);json(path.join(dir,'skeleton.json'),{schema:1,bones,bindings,trailingTip:[764,568]});
 const rgba=new Uint8ClampedArray(avatar.data);
 for(let i=0;i<rgba.length;i+=4)for(let j=0;j<3;j++)rgba[i+j]=255-(255-rgba[i+j])*rgba[i+3]/255;
 const psd=Buffer.from(writePsd({width:W,height:H,layers,composite:rgba}));

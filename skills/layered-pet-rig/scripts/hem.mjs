@@ -9,7 +9,7 @@ import {measureHems} from 'runner/trousers.mjs';
 const [traceFile,model,id,profile,output]=process.argv.slice(2);
 const read=f=>JSON.parse(fs.readFileSync(f,'utf8'));
 const trace=read(traceFile),rig=read(path.join(model,'rig.json'));
-const p=new Player(read(path.join(model,'skeleton.json')),profile,id==='claude'&&rig.version==='1.0.1',id==='claude'&&rig.version==='2.0.0');
+const p=new Player(read(path.join(model,'skeleton.json')),profile,id==='claude'&&rig.version==='1.0.1',id==='claude'&&rig.version.startsWith('2.'));
 const {meshCols:w,meshRows:h,bounds:b,src}=rig.parts.find(x=>x.id==='shorts');
 const img=PNG.sync.read(fs.readFileSync(path.join(model,src)));
 const fit=measureHems(img,b);

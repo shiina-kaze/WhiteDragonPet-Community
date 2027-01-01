@@ -41,7 +41,7 @@ export function pick(parts,x,y){
     if(!point)continue;
     const [u,v]=point;
     if(id.startsWith('tail'))return 'tail';
-    if((window.payload.id??window.payload.card?.id)==='claude' && window.payload.rig.version==='2.0.0'){
+    if((window.payload.id??window.payload.card?.id)==='claude' && window.payload.rig.version.startsWith('2.')){
       if(/^(lace|bead)_/.test(id))return 'horn';
       if(id.startsWith('wing_') || (id.startsWith('arm_') && v<615))return 'wing';
     }

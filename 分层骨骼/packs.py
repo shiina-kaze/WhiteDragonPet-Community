@@ -16,6 +16,8 @@ for name,room in [("dragon","atelier"),("gemini","observatory"),("deepseek","bat
         shutil.copyfile(model/"avatar.png",src/"avatar.png")
         shutil.copyfile(here/"room"/(room+".png"),src/"room.png")
         shutil.copyfile(here/"room/props.png",src/"props.png")
+        if (model/"forearm.png").is_file():
+            shutil.copyfile(model/"forearm.png",src/"forearm.png")
         pet.materialize(src,src/"pack",card,pet.layers_from(model))
         target=out/"纸鸢.zip" if name=="paper-crane" else assets/(name+".zip")
         pet.export(src/"pack",src/"result.zip")

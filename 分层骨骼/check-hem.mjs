@@ -12,7 +12,7 @@ const {Player}=await import('data:text/javascript;base64,'+Buffer.from(outputFil
 const [traceFile,model]=process.argv.slice(2);
 const trace=read(traceFile);
 const rig=read(path.join(model,'rig.json'));
-const p=new Player(read(path.join(model,'skeleton.json')),rig.modelName,false,path.basename(model)==='claude'&&rig.version==='2.0.0');
+const p=new Player(read(path.join(model,'skeleton.json')),rig.modelName,false,path.basename(model)==='claude'&&rig.version.startsWith('2.'));
 const {meshCols:w,meshRows:h,bounds:b,src}=rig.parts.find(x=>x.id==='shorts');
 const img=PNG.sync.read(fs.readFileSync(path.join(model,src)));
 const fit=measureHems(img,b);

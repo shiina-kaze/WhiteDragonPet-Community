@@ -36,6 +36,7 @@ def layers_from(folder):
                   canvas=[rig["canvasWidth"], rig["canvasHeight"]],
                   face={k:rig[k] for k in ("headPivot","neckPivot","eyeLCenter","eyeRCenter","mouthCenter")},
                   bones=skin["bones"], layers=[])
+    if "trailingTip" in skin: recipe["trailingTip"]=skin["trailingTip"]
     for p in sorted(rig["parts"],key=lambda x:x["zIndex"]):
         b = p["bounds"]
         owner=skin["bindings"][p["id"]]["bone"]
@@ -113,13 +114,19 @@ def build(spec, source, output=None):
             bindings[name]["blend"]=value
         copies.append((file,part["src"]))
         rig["parts"].append(part)
+    skin=dict(schema=1,bones=ordered,bindings=bindings)
+    if "trailingTip" in spec:
+        tip=spec["trailingTip"]
+        pair(tip,"trailingTip")
+        verify(0<=tip[0]<=w and 0<=tip[1]<=h,"尾尖在画布外")
+        skin["trailingTip"]=tip
     if output is not None:
         output.mkdir(parents=True, exist_ok=False)
         (output/"parts").mkdir()
         for file,target in copies:
             shutil.copyfile(file,output/target)
         write(output/"rig.json",rig)
-        write(output/"skeleton.json",dict(schema=1,bones=ordered,bindings=bindings))
+        write(output/"skeleton.json",skin)
     return f'动作配置 {spec["name"]} · {w}×{h} · {len(bindings)} 层 · {len(bones)} 骨骼节点'
 
 if __name__ == "__main__":

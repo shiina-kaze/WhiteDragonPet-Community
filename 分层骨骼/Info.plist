@@ -8,8 +8,8 @@
 <key>CFBundleName</key><string>桌伴小屋</string>
 <key>CFBundleDisplayName</key><string>桌伴小屋</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.6.0</string>
-<key>CFBundleVersion</key><string>12</string>
+<key>CFBundleShortVersionString</key><string>2.6.1</string>
+<key>CFBundleVersion</key><string>13</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSAppleEventsUsageDescription</key><string>按你的指令控制音乐播放、读取当前曲目节拍和专辑封面。</string>
 <key>NSMicrophoneUsageDescription</key><string>仅在开启语音时听取唤醒词和问题。关闭后立即停止录音。</string>

@@ -38,16 +38,8 @@ python3 "$SKILL/scripts/reel.py" rain-bird.zip 动作预览-v03 --psd --record
 
 先按正常速度看完整循环，再看半速、单帧和桌面实际尺寸。对照数据报告中两次实际转向的前后各八帧。metrics.json 检查每人 480 帧的头部图层、眼距、鞋、方向、停止状态和匀速支撑段内的脚踝水平位移。支撑段使用同样的摄影机位移补偿，排除了滚跟和加减速。hems.json 报告左右裤口各自偏离垂直于大腿方向的角度和最差帧。裤装应分腿时须确认 splitHems 为 true，连体下摆不要切缝。数值无法看见露底、手掌反向或画风差异，仍需看画面。试片和最终包的 360 + 240 帧是两种不同检查。
 
-## 使用角色工程中的专属动作参数
+## 同一份播放器
 
-默认引擎来自与技能一起打包的桌伴小屋工程。需要复现已经调过参数的某一版时，使用该版自己保存的分层骨骼源目录，包含 stage.mjs、motion.mjs、trousers.mjs、vendor/langcore 和依赖清单。只从本地可维护的引擎源码构建。角色 ZIP 只读图像和数据。
-
-~~~sh
-( cd "$ENGINE_SRC" && npm ci --no-audit --no-fund )
-node "$SKILL/scripts/build-reel.mjs" "$ENGINE_SRC" 试片引擎
-python3 "$SKILL/scripts/reel.py" 模型/claude 动作预览-v04 --design 立绘评审/v01 --name 小克 --id claude --engine 试片引擎 --psd --record
-~~~
-
-上例的 ID 和引擎只适用于山间电台 v01。下一位角色须重新量取骨点、袖山、鞋口和尾部摆幅。专属动作代码随工程保存，角色 ZIP 不携带脚本。交付完整作品前用目标宿主的实际播放器复核差异。
+默认使用小屋内置的共享引擎。四人的时间线、步相、收步和落座顺序保持一致。按人物调整肩肘腕、鞋口、尾根和前臂补件。动作预览读取 recipe.json 的 trailingTip。metrics.json 中 closestAnkles 给出左右方向分别应放大的最接近帧。用成品包补拍桌前动作，检查圆肘和脚踏。重放旧工程时才用 --engine 指定本地存档引擎，交付前切回安装版复测。
 
 从仓库源码构建技能时，在仓库根目录运行 `zsh 分层骨骼/build.zsh`，再解压 `验收/桌面伙伴/layered-pet-rig.zip`。日常使用完整技能无需构建 App。

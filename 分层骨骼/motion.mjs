@@ -58,6 +58,17 @@ export class Player {
     // The observatory has a low brass ledge, the hull a recessed rail.
     this.seatedAnkle=persona==='gemini'?16:persona==='deepseek'?34:31;
     this.rest=skeleton.bones;
+    // Register the shoulders to the shared seated pose. Longer-legged designs
+    // lower the pelvis further instead of stretching their forearms to the desk.
+    const {shoulderR,shoulderL,kneeR,kneeL,shoeR,shoeL}=this.rest;
+    this.seatDrop=Math.max(0,612-(shoulderR[2]+shoulderL[2])/2);
+    this.footSupport=clamp(this.seatDrop/68);
+    this.clearance=clamp((shoeR[2]+shoeL[2]-kneeR[2]-kneeL[2])/2-112,0,74);
+    this.tailSide=1;
+    this.tailTip=skeleton.trailingTip??(panda?[764,568]:null);
+    // Limit the extra reach of long sleeves, using the original trio as reference.
+    const reach=(this.rest.wristR[2]+this.rest.wristL[2]-shoulderR[2]-shoulderL[2])/2;
+    this.armRange=1-clamp((reach-273)/160,0,.25);
     this.bindings={...skeleton.bindings};
     this.physics=new Live2DPhysicsEngine();
     this.p=createDefaultParams();
@@ -130,7 +141,7 @@ export class Player {
     const swing=sin(this.time*6.8-.65),lift=reach*(2-reach);
     const elbowX=blend(ex,x-137+4*swing,reach),elbowY=blend(ey,y+57+5*swing,reach);
     // Place the knuckles just beneath the cheek in moving head space.
-    const [cx,cy]=at(this.matrices.head,this.panda?414:this.star?426:418,this.panda?490:this.star?557:542);
+    const [cx,cy]=at(this.matrices.head,this.star?426:418,Math.round(this.rest.jaw[2]+(this.star?69:67)));
     const bend=blend(atan2(wy-ey,wx-ex),atan2(cy-ey,cx-ex),prop);
     const angle=blend(bend,-1.66+.16*swing,reach);
     const length=blend(blend(hypot(wx-ex,wy-ey),hypot(cx-ex,cy-ey),prop),104,reach);
@@ -153,7 +164,7 @@ export class Player {
     const [,ax,thighY]=this.rest[a],[,bx,by]=this.rest[b],[,fx,fy]=this.rest[f];
     // The side-view hip is inside the shorts above the visible leg cut.
     const ay=thighY-hipRise*this.move;
-    const m=this.matrices.hips,[x,y]=at(m,ax+(side==='R'?1:-1)*24*this.move,ay);
+    const m=this.matrices.hips,[x,y]=at(m,ax+(side==='R'?1:-1)*(24-.32*this.clearance)*this.move,ay);
     const r1=hypot(bx-ax,by-ay),r2=hypot(fx-bx,fy-by);
     // Ease into full extension. Hard-clamping a straight knee makes its
     // bend rate singular and causes a one-frame kick at heel contact.
@@ -164,7 +175,7 @@ export class Player {
     // 3-D triangle and project each segment onto the image, keeping its width.
     const along=(dist*dist+r1*r1-r2*r2)/(2*dist);
     const radius=sqrt(Math.max(0,r1*r1-along*along));
-    const bend=side==='R'?1:-1, sideways=radius*blend(bend*(.14+.078*this.fly),(this.right?-1:1)*(this.panda?.57+.084*this.run:.65+.09*this.run),this.move);
+    const bend=side==='R'?1:-1, sideways=radius*blend(bend*(.14+.078*this.fly),(this.right?-1:1)*(.65+.09*this.run-.002*this.clearance),this.move);
     const ux=(tx-x)/target,uy=(ty-y)/target;
     const kx=x+ux*along-uy*sideways,ky=y+uy*along+ux*sideways;
     this.depth[b]=sqrt(Math.max(0,radius*radius-sideways*sideways));
@@ -172,7 +183,7 @@ export class Player {
     this.segment(b,bx,by,fx,fy,kx,ky,tx,ty);
     // Perspective at the feet. The far sneaker sits on a slightly higher ground line.
     const far=(side==='R')!==this.right;
-    const size=1-this.move*(far?.086:this.panda?.013:.035)-.08*this.booth;
+    const size=1-this.move*(far?.086:.035)-.08*this.booth;
     this.matrices[f]=rotate([size,0,tx-size*fx,ty-size*fy],fx,fy,roll);
     this.points[f]=[tx,ty];
   }
@@ -276,7 +287,7 @@ export class Player {
     const mood=t+this.offset;
     const actionLook=demo?sin(t*1.7)*.43-.42*wave:.12*sin(mood*2.35)+.15*sin(mood*.89);
     // The pupils find the pointer first. The neck follows a smaller, slower, rate-limited arc.
-    const focus=this.cursor?1-ease(1.05,2.65,t-this.cursor.t):0;
+    const focus=this.cursor?(1-ease(1.05,2.65,t-this.cursor.t))*(this.panda?1-.8*walk:1):0;
     // The eyes can anticipate the pending change of support before the next step.
     const glance=this.panda&&this.nextRight!==this.right ? (this.nextRight?.64:-.64) : actionLook;
     const lookX=blend(glance,dir*(-.64+.045*sin(t*1.2)),walk);
@@ -311,12 +322,12 @@ export class Player {
     // A short compression after heel strike, then the pelvis vaults over the planted leg.
     const load=.5+.5*cos(phase*2-.82);
     const jump=run*18*(1-load);
-    const y=2+2.4*breath+pre*32+land*26+walk*(4+15*load+run*(5+9*load))-jump-up+pat*11+15*bounce+4*loadBeat+70*seat+25*sleep;
+    const y=2+2.4*breath+pre*32+land*26+walk*(4+15*load+run*(5+9*load))-jump-up+pat*11+15*bounce+4*loadBeat+70*seat+this.seatDrop*desk+25*sleep;
     this.ground={x,up:up+jump};
     const hipAngle=.016*dir*walk*pace+.009*sin(t*1.25)+.021*fly*sin(beat);
     this.bone('hips',hipAngle+.052*sway,x+17*sway,y);
     this.bone('chest',-.013*sin(t*1.25)-.04*wave-.06*bounce-.013*rock-.06*seat+.046*desk+dir*walk*(.041+.052*run-.021*pace)+.035*fly*sin(beat-.54),
-      -9*dir*walk,-7*breath+3*pat);
+      -(9+.16*this.clearance)*dir*walk,-7*breath+3*pat);
     this.bone('neck',.029*this.hx+.018*pat,5*this.hx,1+5*this.hy+4*pat);
     this.bone('head',-.102*ease(0,1,this.lean)*(1-wave)+.054*this.hx+this.tilt*sin(mood*2.05)+.117*wave-.127*pat+.125*wink+.092*shake+.016*nod+.015*rock+.117*sleep-.05*sway+dir*walk*(-.012-.034*run+.009*sin(phase-.53))
       +.024*fly*sin(beat-.9),2*this.hx+5*shake,3*this.hy+8.5*nod+work*(6*writing+2.4*sin(t*3.1)-read*13)+11*sleep+2*pat*sin(7*t)+3.4*run*cos(2*phase-.6));
@@ -330,7 +341,21 @@ export class Player {
     this.bone('tail1',weight*(tail+.08*walk*sin(phase-.56)+.093*fly*sin(beat-1.1)-.077*wave-.14*pat+.32*flick));
     this.bone('tail2',weight*(.043*feel*sin(.5*bar-2.2)+.126*sin(this.tailRate*mood-.74)+.10*walk*sin(phase-1.37)+.107*fly*sin(beat-1.78)+.42*flick));
     this.bone('tail3',weight*(.052*feel*sin(.5*bar-2.9)+.165*sin(this.tailRate*mood-1.42)+.12*walk*sin(phase-2)+.17*fly*sin(beat-2.45)+.4*flick));
-    for(const {side,along,lift,roll,forward} of feet){
+    if(this.tailTip){
+      // Swing the curl through the space behind the pelvis at a reversal.
+      // Rotate only the tail chain. Both tail textures share the same transform.
+      const target=sitting?1:dir*Math.sign(this.rest.tail2[1]-this.rest.hips[1]);
+      this.tailSide+=clamp(target-this.tailSide,-dt*6.5,dt*6.5);
+      const side=sin(this.tailSide*PI/2),width=side*(1+.65*(1-Math.abs(side)));
+      const offset=this.points.hips[0]*(1-width)+(side-width)*(this.rest.tail2[1]-this.rest.hips[1]);
+      for(const name of ['tail1','tail2','tail3']){
+        const [a,b,x,y]=this.matrices[name];
+        const m=[width*a,b,width*x+offset,y,-width*b,a];
+        this.matrices[name]=m;
+        this.points[name]=at(m,...this.rest[name].slice(1))
+      }
+    }
+    for(const {side,along,lift,roll,forward,swing:pass} of feet){
       const r=side==='R',sign=r?1:-1,opp=r?0:PI;
       this.bone('eye'+side);
       const pulse=.041*sin(mood*2.65+.2*opp)+.073*wave*sin(6.9*t)+.04*walk*sin(phase*2-.5);
@@ -346,9 +371,7 @@ export class Player {
       const loose=.018+.031*sin(2*t+.35*opp)+.019*breath;
       const relaxed=sign*(loose+.35*drag+.16*bounce+.022*loadBeat+.017*sign*after+.17*seat+fly*(.61+.111*sin(beat-.7+opp))+pat*.17+pre*.15+land*.11);
       const back=r!==this.right;
-      const swing=this.panda ?
-        dir*(back?-.135-.072*run+forward*(.252+.118*run):.058-.084*run+forward*(.297+.18*run)):
-        dir*((back?-.36:.215)-.091-.16*run+forward*(.37+.27*run));
+      const swing=dir*((back?-.36:.215)-.091-.16*run+forward*(.37+.27*run))*this.armRange;
       const arm=blend(relaxed,swing,walk);
       // Bend at the elbow rather than sliding the hand across the tabletop.
       const keyPhase=23*t+1.14*sin(4.5*t)+opp;
@@ -360,12 +383,12 @@ export class Player {
       const upper=blend(arm,resting+sign*(.12*work+.05*strike),desk);
       const raise=this.jacket?.855:1.055;
       this.bone('shoulder'+side,blend(upper,raise+.074*sin(t*6.8),reach),
-        dir*walk*((back?(this.panda?-8:13):-29)-12*forward),walk*(back?-6:-4));
+        dir*walk*((back?13:-29)-12*forward),walk*(back?-6:-4));
       const elbow=blend(sign*(.02+.033*sin(t*2.37+.2*opp)+.08*fly),
-        dir*(this.panda?.24+.073*forward+run*(.43+.08*forward):.27+.112*forward+run*(.58+.14*forward)),walk);
+        dir*(.27+.112*forward+run*(.58+.14*forward))*this.armRange,walk);
       this.bone('elbow'+side,blend(blend(elbow,-sign*((r?1.21:1.08)+.36*work-.095*strike+.033*sin(t*2+opp)),desk),(this.jacket?1.82:1.61)+.193*sin(t*6.8-.65),ease(.10,.98,reach)));
       this.bone('wrist'+side,sign*(.032*sin(2.39*t)+.12*fly*sin(beat-1.62))
-        +sign*desk*(1-reach)*(.11-.12*strike+.05*nod)+walk*(-.07*dir+.14*sin(phase+opp-.64)-(this.panda?dir*(.084+.19*run)*ease(-.22,.83,forward):0))+reach*(.19+.285*sin(t*6.8-1.19)));
+        +sign*desk*(1-reach)*(.11-.12*strike+.05*nod)+walk*(-.07*dir+.14*sin(phase+opp-.64)-dir*(1-this.armRange)*(.9+2.9*run)*ease(-.38,.88,forward))+reach*(.19+.285*sin(t*6.8-1.19)));
       if(desk>.001)this.seatedArm(side,desk,rock,reach);
       const [,fx,fy]=this.rest['shoe'+side];
       const kick=.5+.5*sin(beat-1.22+opp);
@@ -373,7 +396,10 @@ export class Player {
       let tx=blend(fx,track+dir*along,walk)+fly*(x-sign*(23+kick*24));
       let ty=fy-walk*(lift+(back?(this.claude?25:16):0))-up-fly*(13+33*kick);
       let ankle=sign*fly*(.13+.19*kick)+dir*walk*roll;
-      if(this.panda&&!back)ty+=walk*4;
+      // Give longer shins a higher return arc at the passing pose. Leave
+      // the planted foot, fore-aft travel and the duration of support intact.
+      const arc=sin(PI*pass)**2;
+      ty-=walk*this.clearance*((back?.15:0)+arc*((back?.44:1.20)+.05*run));
       if(this.stop){
         const [lastX,lastY]=this.stop[side];
         ankle=blend(this.stop['angle'+side],ankle,ease(0,.18,local));
@@ -396,6 +422,14 @@ export class Player {
       const swingFoot=desk*(1-work)*(.17+.83*feel)*sin(bar*.5+opp-.8);
       tx+=desk*(sign*7+5*sin(t*1.43+opp));ty+=desk*(this.seatedAnkle-9-3*cos(t*1.7+opp))-12*swingFoot;
       ankle+=desk*(-sign*.12+.05*sin(2.15*t+opp))+.11*swingFoot;
+      tx+=desk*sign*this.seatDrop*.28;
+      // At the low wooden footrest the right toe stays grounded while
+      // the free foot can mark the beat. Keep the ankle above the sole.
+      if(this.footSupport){
+        const restY=r?1257:1253;
+        ty=blend(ty,restY-(r?0:8*(1-work)*feel*(1+sin(bar*.5-.8))),desk*this.footSupport);
+        ankle=blend(ankle,sign*.023-.02+(r?0:.07*swingFoot),desk*this.footSupport);
+      }
       this.leg(side,tx,ty,ankle);
       this.points['toe'+side]=this.claude?
         at(this.matrices['shoe'+side],fx+dir*(back?-85:blend(85,-120,walk)),fy+150):
@@ -414,7 +448,7 @@ export class Player {
       }
     }
     if(local>.72)this.stop=null;
-    this.points.tailTip=this.panda?at(this.matrices.tail3,764,568):at(this.matrices.tail3,972,654);
+    this.points.tailTip=this.tailTip?at(this.matrices.tail3,...this.tailTip):at(this.matrices.tail3,972,654);
   }
   seatedSleeve(part,side,front){
     const {basePositions:src,deformedPositions:dst}=part;

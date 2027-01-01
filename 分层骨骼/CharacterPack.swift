@@ -45,7 +45,7 @@ struct CharacterPack {
                 guard result==0,let e=entry,archive_entry_filetype(e)==0o100000,
                       archive_entry_symlink(e)==nil,archive_entry_hardlink(e)==nil,
                       let path=archive_entry_pathname(e),let key=String(validatingUTF8:path),
-                      entries.contains(key),files[key]==nil else{throw problem}
+                      (entries.contains(key) || key=="forearm.png"),files[key]==nil else{throw problem}
                 let size=Int(archive_entry_size(e))
                 guard size>0,size<=(key.hasSuffix(".png") ? 8*1024*1024:256*1024),total+size<=limit else{throw problem}
                 var file=Data(count:size+1)
@@ -61,7 +61,7 @@ struct CharacterPack {
                 }
                 file.removeLast();files[key]=file;total+=size
             }
-            guard files.count==entries.count else{throw problem}
+            guard entries.isSubset(of:files.keys) else{throw problem}
             return files
         }
     }
@@ -136,11 +136,16 @@ struct CharacterPack {
         }
         rig["parts"]=layers
         guard Set(rig.keys)==Set(["schema","modelName","version","canvasWidth","canvasHeight","parts","headPivot","neckPivot","eyeLCenter","eyeRCenter","mouthCenter"]),
-              Set(skin.keys)==Set(["schema","bones","bindings"]) else{throw invalid}
+              Set(skin.keys).isSubset(of:["schema","bones","bindings","trailingTip"]) else{throw invalid}
+        if let tip=skin["trailingTip"] {_=try point(tip)}
         rig["modelName"]=card.rigProfile
         let rooms=["room.png","props.png"]
         for key in rooms {_=try png(key,1254,1254)}
-        let payload:Object=["id":card.id,"rig":rig,"skin":skin,"art":rooms.map(uri)]
+        var payload:Object=["id":card.id,"rig":rig,"skin":skin,"art":rooms.map(uri)]
+        if files["forearm.png"] != nil {
+            _=try png("forearm.png",312,492)
+            payload["forearm"]=uri("forearm.png")
+        }
         // Serialize data as JSON, never as code or HTML from the archive.
         self.payload=String(decoding:try JSONSerialization.data(withJSONObject:payload,options:.withoutEscapingSlashes),as:UTF8.self)
             .replacingOccurrences(of:"<",with:"\\u003c")

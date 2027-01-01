@@ -34,16 +34,21 @@ def artwork(path, size=None):
     verify(0<w<=2048 and 0<h<=2048 and (size is None or (w,h)==size), "请核对 PNG 尺寸 "+str(path))
     return w*h
 
+def pack_files(folder):
+    return FILES | {"forearm.png"} if (folder/"forearm.png").is_file() else FILES
+
 def validate(folder):
     card = read(folder/"manifest.json")
     valid_card(card)
-    for f in FILES:
+    files=pack_files(folder)
+    for f in files:
         p=folder/f
         verify(p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(folder.resolve()), "缺失或引用外部文件 "+f)
     validate_model(folder)
     artwork(folder/"avatar.png",(1122,1402))
     for file in ("room.png","props.png"): artwork(folder/file,(1254,1254))
-    verify(sum((folder/f).stat().st_size for f in FILES)<=32*MB, "文件总量超过 32 MiB")
+    if "forearm.png" in files: artwork(folder/"forearm.png",(312,492))
+    verify(sum((folder/f).stat().st_size for f in files)<=32*MB, "文件总量超过 32 MiB")
     return card
 
 def validate_model(folder):
@@ -70,7 +75,8 @@ def unpack(file, folder):
     verify(file.stat().st_size<=32*MB,"ZIP 超过 32 MiB")
     with zipfile.ZipFile(file) as z:
         entries=z.infolist()
-        verify(len(entries)==len(FILES) and set(z.namelist())==FILES, "只接受由制作工具导出的完整角色 ZIP")
+        names=set(z.namelist())
+        verify(len(entries)==len(names) and names in (FILES,FILES | {"forearm.png"}), "只接受由制作工具导出的完整角色 ZIP")
         verify(sum(f.file_size for f in entries)<=32*MB,"展开后超限")
         for f in entries:
             verify((f.external_attr >> 16) & 0o170000 in (0,0o100000) and f.file_size <= (8*MB if f.filename.endswith(".png") else 256*1024), "只接受普通图片和配置文件")
@@ -82,7 +88,7 @@ def unpack(file, folder):
 def export(folder, out):
     card=validate(folder)
     with zipfile.ZipFile(out,"x",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
-        for f in sorted(FILES):
+        for f in sorted(pack_files(folder)):
             info=zipfile.ZipInfo(f)
             info.compress_type=zipfile.ZIP_DEFLATED
             info.external_attr=0o100644<<16
@@ -95,7 +101,8 @@ def materialize(root, dest, card, recipe):
     recipe.update(name=card["rigProfile"],version=card["version"])
     build(recipe,root,dest)
     write(dest/"manifest.json",card)
-    for f in ("avatar.png","room.png","props.png"):
+    for f in ("avatar.png","room.png","props.png","forearm.png"):
+        if f=="forearm.png" and not (root/f).exists(): continue
         path=root/f
         verify(not path.is_symlink() and path.resolve().is_relative_to(root.resolve()),"不能使用外部链接")
         (dest/f).write_bytes(path.read_bytes())
@@ -215,7 +222,7 @@ def main():
                 write(design/"design.json",state)
             write(args.folder/"manifest.json",card)
             write(args.folder/"recipe.json",layers_from(folder))
-            for f in FILES:
+            for f in pack_files(folder):
                 if f.endswith(".png"):
                     file=args.folder/f
                     file.parent.mkdir(exist_ok=True)
@@ -235,6 +242,7 @@ def main():
             rig=read(folder/"rig.json")
             for p in rig["parts"]: p["src"]=png(p["src"])
             payload=dict(rig=rig,skin=read(folder/"skeleton.json"),art=[png("room.png"),png("props.png")],profile=card["rigProfile"],card=card)
+            if (folder/"forearm.png").is_file(): payload["forearm"]=png("forearm.png")
             encoded=base64.b64encode(json.dumps(payload,ensure_ascii=True).encode()).decode()
             template=(ASSETS/"preview.html").read_text()
             with args.html.open("x",encoding="utf-8") as stream:

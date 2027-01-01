@@ -11,11 +11,11 @@ const manual=window.captureMode===true,host=window.webkit?.messageHandlers?.drag
 const identity=window.payload.id??window.payload.card?.id;
 const manifest=parseRigManifest(DRAGON_RIG,DRAGON_RIG.modelName);
 const player=new Player(DRAGON_SKIN,window.persona,identity==='claude'&&DRAGON_RIG.version==='1.0.1',
-  identity==='claude'&&DRAGON_RIG.version==='2.0.0');
+  identity==='claude'&&DRAGON_RIG.version.startsWith('2.'));
 // Extra poses live with the furniture. Do not change the 42-layer pack
 // contract or put another character's clothes on an imported avatar.
 const art=SEATED_ART;
-const sleeve=art.sleeves[identity==='paper-crane'?'dragon':identity];
+const sleeve=window.payload.forearm??art.sleeves[identity==='paper-crane'?'dragon':identity];
 player.deskSleeves=typeof sleeve==='string';
 for(const side of ['R','L']){
   const hand=manifest.parts.find(p=>p.id==='hand_'+side);
@@ -169,7 +169,7 @@ async function boot(){
     player.bindings[id]=player.bindings[arm.id];
   }
   // Reuse the pack's own forward shoe on the other ankle when walking
-  // right. The portrait, costume, bag and tail stay on their original side.
+  // right. Keep the portrait and clothing fixed. The tail turns with the hips.
   const ankle=side=>{
     const b=manifest.parts.find(p=>p.id==='leg_'+side+'_sock').bounds;
     return b.x+b.w/2
@@ -230,7 +230,7 @@ async function boot(){
       advance(t-player.time);skeleton=bones;draw();if(!bones)overlay();
       const status=window.dragon.status;
       const visible=renderer.parts.filter(p=>p.liveOpacity>.5).map(p=>p.meta.id);
-      status.facing={mirrored:mirror,heads:visible.filter(id=>id.startsWith('head_')),
+      status.facing={mirrored:mirror,forearms:visible.filter(id=>id.startsWith('forearm_')),trailing:!!player.tailTip,heads:visible.filter(id=>id.startsWith('head_')),
         shoes:visible.filter(id=>/^shoe_[LR]($|_stride)/.test(id)),
         cuffs:visible.filter(id=>id.startsWith('shorts_'))};
       return status;

@@ -17,7 +17,38 @@ def inspect_pose(f,i):
     if pose["cuffs"]:
         verify(sorted(pose["cuffs"])==["shorts_L","shorts_R"],f"{i} 帧 · 裤管缺失")
 
-def inspect_turns(root):
+
+def inspect_stride(frames, trailing=False):
+    """Measure the passing pose against this rig's shin, independently of layer counts."""
+    rest=frames[0]["points"]
+    shin=sum(math.dist(rest["knee"+s],rest["shoe"+s]) for s in "LR")/2
+    # Short, foreshortened legs can hide behind their shoes. A long exposed shin
+    # needs extra clearance in the passing pose, measured in original rig units.
+    minimum=max(.05*shin,.55*(shin-112))
+    closest={}
+    for i,frame in enumerate(frames):
+        g,p=frame["gait"],frame["points"]
+        if g["walk"]<.94: continue
+        side="右" if g["right"] else "左"
+        if trailing or frame.get("facing",{}).get("trailing"):
+            direction=-1 if g["right"] else 1
+            for joint in ("tail2","tailTip"):
+                verify((p[joint][0]-p["hips"][0])*direction>0,f"{i} 帧 · 向{side}走时尾巴在身前，检查 {joint}")
+        gap=math.dist(p["shoeR"],p["shoeL"])
+        verify(gap>=minimum,f"{i} 帧 · 双踝过近 {gap:.1f}，检查过脚和支撑腿")
+        if side not in closest or gap<closest[side]["gap"]:
+            closest[side]=dict(frame=i,gap=round(gap,2))
+    return closest
+
+def inspect_support(f,i):
+    p=f["points"]
+    verify(set(f["facing"]["forearms"])=={"forearm_R","forearm_L"},f"{i} 帧 · 坐姿前臂缺失")
+    verify(120<p["elbowR"][1]-p["wristR"][1]<219 and p["elbowR"][1]>p["shoulderR"][1],
+           f"{i} 帧 · 托腮前臂未正确支撑，请复核座高和肘腕距离")
+    verify(p["handR"][1]<p["head"][1]+40 and p["handL"][1]>p["elbowL"][1],
+           f"{i} 帧 · 检查手背贴腮和另一只手的位置")
+
+def inspect_turns(root,trailing=False):
     frames=read(root/"trace.json")
     verify(len(frames)==240,"需要 turns 模式 240 帧")
     switches=[]
@@ -37,9 +68,9 @@ def inspect_turns(root):
         rows=frames[a:b]
         verify(all(f["gait"]["right"]==right for f in rows) and
                rows[-1]["gait"]["travel"]>rows[0]["gait"]["travel"],f"{a} 帧后未向目标方向行进")
-    return switches,any(f["facing"]["cuffs"] for f in frames)
+    return switches,any(f["facing"]["cuffs"] for f in frames),inspect_stride(frames,trailing)
 
-def inspect(root):
+def inspect(root,trailing=False,sleeve=False):
     trace=read(root/"trace.json")
     verify(len(trace)==360, "需要 motion 模式 360 帧")
     for i,f in enumerate(trace):
@@ -59,6 +90,7 @@ def inspect(root):
             require(f["gait"]["walk"]<.06 and f["mode"]=="idle","坐下时仍在跑步")
             require(f["points"]["shoeL"][0]>f["points"]["shoeR"][0],"坐姿双脚交叉")
         if 144<=i<165:
+            if sleeve or f.get("facing",{}).get("forearms"): inspect_support(f,i)
             require(f["room"]=="listen" and f["seated"]==1 and f["hands"]==["listen","listen"]
                     and not any(f["keys"]),"听歌还在打字或手势不对")
         if 175<=i<298:
@@ -67,6 +99,7 @@ def inspect(root):
         if i>=315: require(f["seated"]==0,"起身未完成")
     verify(max(f["wave"] for f in trace[192:298])>.9,"缺少完整的挥手")
     verify(any(any(f["keys"]) for f in trace[175:298]),"未检测到按键")
+    inspect_stride(trace,trailing)
     return trace
 
 def main():
@@ -78,10 +111,13 @@ def main():
     args=parser.parse_args()
     root=args.frames.resolve()
     who="外部回放，需核对来源与版本"
+    trailing=sleeve=False
     if args.app or args.zip:
         if not (args.app and args.zip): parser.error("录制时需同时指定 --app 和 --zip")
         with tempfile.TemporaryDirectory() as temp:
             card=unpack(args.zip,Path(temp))
+            trailing="trailingTip" in read(Path(temp)/"skeleton.json")
+            sleeve=(Path(temp)/"forearm.png").is_file()
         who=card["id"]+" "+card["version"]+" · ZIP SHA-256 "+digest(args.zip)
         root.mkdir(parents=True,exist_ok=False)
         subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root),"motion",str(args.zip.resolve())],check=True)
@@ -91,16 +127,19 @@ def main():
             subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root/"turns"),"turns",str(args.zip.resolve())],check=True)
     elif (root/"source.txt").exists():
         who=(root/"source.txt").read_text(encoding="utf-8")
-    inspect(root)
+    inspect(root,trailing,sleeve)
     sections=[
         ("转向与完整步态，逐格检查前后腿遮挡、裤边和鞋底",range(14,100)),
         ("坐下、听歌与抬手，确认手腕被袖口遮住",[104,119,132,144,153,164,171,180,192,199,207,222,241,254,269,286,297]),
         ("起身、触碰与恢复",[298,303,310,315,330,344,359])]
     lines=["# 动作复核", "",who,"","360 帧结构和动作数据已通过。接缝与美术仍待逐帧目检。"]
     if args.turns:
-        switches,split=inspect_turns(root/"turns")
+        switches,split,closest=inspect_turns(root/"turns",trailing)
         lines+=["","## 双向折返","",f"240 帧检查通过。换向帧 {switches}。"+("识别到两侧裤口。" if split else "连体衣摆。若原画为分腿短裤，请复核中央裤缝。"),""]
-        for n in sorted({14,16,25,41,64,68,80,126,148,162,184,198,235}|{n+k for n in switches for k in range(-4,7) if 0<=n+k<240}):
+        for side,sample in closest.items():
+            lines.append(f"向{side}最近双踝间距 {sample['gap']} 模型像素，重点看第 {sample['frame']} 帧和前后两帧。")
+        passes={row["frame"]+q for row in closest.values() for q in range(-2,3) if 0<=row["frame"]+q<240}
+        for n in sorted(passes|{14,16,25,41,64,68,80,113,126,148,162,184,198,235}|{n+k for n in switches for k in range(-4,7) if 0<=n+k<240}):
             lines.append(f'<a href="turns/{n:04d}.png"><img alt="折返 {n:04d}" width="210" src="turns/{n:04d}.png"></a>')
     for title,frames in sections:
         lines+=["","## "+title,""]
@@ -109,6 +148,8 @@ def main():
     lines+=["","## 人工复核记录","","逐条写下最差帧编号和处理结果。","",
             "- [ ] 头、眼睛、发梢和衣领在转头时无跳动",
             "- [ ] 左右裤脚跟各自大腿，膝部与袜口无遮挡断裂，脚底承重稳定",
+            "- [ ] 两侧最近过脚帧可见远鞋或远腿，长尾落在运动方向的后方，转向经过背后",
+            "- [ ] 听歌时肘部圆润且落在桌面，拳面贴腮，双鞋与脚踏和阴影一致",
             "- [ ] 前后手分层正确，袖口、指尖和键帽贴合，听歌时放松",
             "- [ ] 站起、翻转、拖动、点击和缩放已在目标程序复核"]
     (root/"review.md").write_text("\n".join(lines)+"\n",encoding="utf-8")

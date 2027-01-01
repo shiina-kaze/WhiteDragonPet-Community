@@ -15,7 +15,7 @@ import tempfile
 sys.dont_write_bytecode = True  # Keep the signed app bundle read-only.
 from bind import build, png_size, read, verify, write
 from pet import ASSETS, approval, digest, unpack, validate_model
-from review import inspect_pose
+from review import inspect_pose, inspect_stride
 
 HERE = Path(__file__).resolve().parent
 N = 480
@@ -108,7 +108,8 @@ def inspect(rows,people):
         verify(len(switches)==2 and 121<switches[0]<192 and 292<switches[1]<372,key+" · 未完成步行和跑步中的两次折返")
         verify(len(seen)==4 and rows[-1]["states"][k]["gait"]["walk"]<.01,key+" · 未覆盖双向走跑及回稳")
         verify(slips and max(slips)<.05,key+" · 请复查匀速支撑段的脚踝位置及镜头位移")
-        report.append(dict(id=key,name=item["name"],frames=N,turns=switches,gaits=sorted(seen),splitHems=split,
+        passes=inspect_stride([row["states"][k] for row in rows],"trailingTip" in item["skin"])
+        report.append(dict(id=key,closestAnkles=passes,name=item["name"],frames=N,turns=switches,gaits=sorted(seen),splitHems=split,
                            supportIntervals=len(slips),maxAnkleDrift=round(max(slips),6)))
     return report
 

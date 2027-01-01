@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {studio,studioRequire,canvasRequire,app,here} from './paths.mjs';
+import {studio,studioRequire,canvasRequire,app,here,out} from './paths.mjs';
 const {build}=studioRequire('esbuild');
 // Pre-crop the painted desk accessories once. Their local +Y follows each
 // wrist, with the sleeve extending back from the wrist towards the elbow.
@@ -13,16 +13,6 @@ function crop(img,w,h,x,y,angle,scale){
   c.drawImage(img,-x,-y);
   return surface.toDataURL()
 }
-// Use the lower half of the approved jacket, registering the cuff at the
-// wrist. The shoulder stripe belongs to the upper arm, behind the elbow.
-function radioSleeve(img){
-  const surface=createCanvas(312,492),c=surface.getContext('2d');
-  c.scale(2,2);
-  c.beginPath();c.roundRect(0,0,156,240,[0,0,73,73]);c.clip();
-  c.translate(78,20);c.rotate(Math.PI-.06);c.scale(.59,.53);
-  c.drawImage(img,-283,-1233);
-  return surface.toDataURL()
-}
 const seatedArt={
   R:crop(hands,96,104,538,521,Math.PI,.186),
   L:crop(hands,80,124,1792,417,-Math.PI/2,.185),
@@ -30,9 +20,11 @@ const seatedArt={
     dragon:crop(sleeves,156,246,331,61,0,.282),
     gemini:crop(sleeves,156,246,887,61,0,.282),
     deepseek:crop(sleeves,156,246,1442,61,0,.282),
-    claude:radioSleeve(await art('radioparts'))
+    claude:crop(await art('radio-seated'),156,246,510,165,0,.168)
   }
 };
+// Ship the same registered cutout with the character for edits and re-imports.
+fs.writeFileSync(path.join(out,'伙伴','claude','forearm.png'),Buffer.from(seatedArt.sleeves.claude.split(',')[1],'base64'));
 const res=path.join(app,'Contents/Resources');
 fs.mkdirSync(res,{recursive:true});
 await build({entryPoints:[path.join(here,'stage.mjs')],alias:{studio},bundle:true,platform:'browser',target:'safari17',
