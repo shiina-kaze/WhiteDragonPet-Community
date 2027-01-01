@@ -5,7 +5,9 @@ description: 为桌伴小屋制作原创 Q 版分层骨骼桌宠。从联网找�
 
 # 桌伴小屋角色制作
 
-先看用户现在要的是新设计、定稿制作还是现有角色维修。保留原始文件、用户改过的 PSD、已认可的造型和角色 ID。每版样稿用新目录，每个角色单独建工程。执行前通读 [绘制与绑定](references/rigging.md) 和 [动作验收](references/acceptance.md)。
+先看用户现在要的是新设计、定稿制作还是现有角色维修。保留原始文件、用户改过的 PSD、已认可的造型和角色 ID。每版样稿用新目录，每个角色单独建工程。执行前通读 [绘制与绑定](references/rigging.md) 和 [动作验收](references/acceptance.md)。使用桌伴小屋 2.5.1 或更新的配套播放器。
+
+**四位内置伙伴和新角色共用同一套动作。** 服装、房间、性格和骨点按人设计。正面定稿贯穿待机、双向走跑和转身。眼睛先看向行进侧，头和肩跟上，脚落稳再换领步脚。禁止在起停或折返时切换整张脸、换躯干图或镜像整个角色。检查用的手动镜像单独保留。
 
 ## 1　找参考，确定角色特点
 
@@ -36,9 +38,9 @@ python3 "$SKILL/scripts/pet.py" init yu --design reviews/v01 --id rain-bird --na
 
 ## 3　定稿后再绘制与绑定
 
-1. 保留确认稿、提示词、来源、透明主图和分层 PSD。按定稿补出必要的侧脸、转向、闭眼、笑嘴、张手、握手、按键手和放松手。检查发缝、瞳色、左右手、阴影方向与身体比例一致。不要整张不同姿势叠在关节上。
+1. 保留确认稿、提示词、来源、透明主图和分层 PSD。按定稿补出闭眼、笑嘴、张手、握手、按键手、放松手、向前的鞋尖及被遮住的布料。检查发缝、瞳色、左右手、阴影方向与身体比例一致。不要整张不同姿势叠在关节上。
 2. 按 [绘制与绑定](references/rigging.md) 将人物等比注册到 1122 × 1402，沿用实际包内的 42 个图层 ID、33 节点父子关系。依据本人的骨点和服装量坐标、网格、权重、遮罩。遮挡区补足，左右裤口分别服从同侧髋膝方向，腕藏在袖口内。先做原姿回合成、眨眼、转头、最大迈步和抬手试片，缺图先补。
-3. 重做 parts、recipe.json、透明全身 avatar.png。room.png 与 props.png 各 1254 × 1254，参照现成图集对准桌沿、键盘、专辑架、按钮与座位。角色 ZIP 只传图片和数据。小克的侧身替换图、专属桌前袖管等是播放器内置扩展。普通导入包先用通用动作验收，确需扩展时同步更新并验证目标播放器，避免只在开发页有效。
+3. 重做 parts、recipe.json、透明全身 avatar.png。room.png 与 props.png 各 1254 × 1254，参照现成图集对准桌沿、键盘、专辑架、按钮与座位。角色 ZIP 只传图片和数据。裤管使用正面 shorts 图层。检查中央裤缝透明、内侧布料完整，袜子对准鞋口，两只鞋的鞋底落在同一地面。引擎会从本包纹理识别裤缝、标定左右裤口并生成反向迈步鞋。原图是连体衣摆时，保留连体绑定，别刻出假裤缝。
 4. 修改 manifest.json 的作者、平台、版本、设定、问候语和 31 组台词。id 为小写字母开头的 3 至 40 位小写字母、数字或短横线。rigProfile 选 dragon、gemini 或 deepseek 中最接近的比例，实际重标关节。每组 1 至 12 句，每句不超过 120 字。meet 每句保留 {name}，time 每句保留 {time}。触碰位置按真实配饰解释，避免碰到不存在的角或翅膀。
 
 ## 4　打包、实测、修正
@@ -47,12 +49,12 @@ python3 "$SKILL/scripts/pet.py" init yu --design reviews/v01 --id rain-bird --na
 python3 "$SKILL/scripts/pet.py" pack yu rain-bird.zip
 python3 "$SKILL/scripts/pet.py" check rain-bird.zip
 python3 "$SKILL/scripts/pet.py" preview rain-bird.zip rain-bird.html
-python3 "$SKILL/scripts/review.py" frames-v01 --app "$HOME/Applications/桌伴小屋.app" --zip rain-bird.zip
+python3 "$SKILL/scripts/review.py" frames-v01 --app "$HOME/Applications/桌伴小屋.app" --zip rain-bird.zip --turns
 ~~~
 
-最后一条仅限装有 Mac 版的环境，安装在系统目录时改用 /Applications/桌伴小屋.app。脚本录制和筛选 360 帧。已有完整实拍目录时，直接执行 review.py frames-v01。Windows 可用 Python 和 WebGL 2 离线播放器先测，再在目标宿主验证导入与动作。把未覆盖的平台列入交接。
+最后一条仅限装有 Mac 版的环境，安装在系统目录时改用 /Applications/桌伴小屋.app。脚本录制并筛查 360 帧走跑与坐姿，再在 turns 子目录录制 240 帧双向折返。已有完整实拍目录时，执行 review.py frames-v01 --turns。Windows 可用 Python 和 WebGL 2 离线播放器先测，再在目标宿主验证导入与动作。把未覆盖的平台列入交接。
 
-**必须打开实际渲染图和慢放。** 按 [动作验收](references/acceptance.md) 记录异常帧、修正和复拍。检查工程之外的导入成品，离线页里测试暂停、骨架、镜像和点击。对照授权在独立测试环境检查导入、开关、工作站、聊天、移除及重导。发现问题改源文件，用新文件名重建并重查相关动作。禁止用数据检查代替目检。
+**必须打开实际渲染图和慢放。** 按 [动作验收](references/acceptance.md) 记录异常帧、修正和复拍。检查工程之外的导入成品，离线页里分别测试暂停、骨架、折返、镜像和点击。对照授权在独立测试环境检查导入、开关、工作站、聊天、移除及重导。发现问题改源文件，用新文件名重建并重查相关动作。禁止用数据检查代替目检。
 
 ## 维修和交付
 

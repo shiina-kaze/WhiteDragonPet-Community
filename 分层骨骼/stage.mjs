@@ -1,3 +1,4 @@
+import {fitTrousers} from './trousers.mjs';
 import {prepareTouch,pick} from './touch.mjs';
 import {capture} from "./capture.mjs";
 import {Live2DWebGLRenderer} from 'studio/src/engine/webglRenderer.ts';
@@ -10,20 +11,6 @@ const manual=window.captureMode===true,host=window.webkit?.messageHandlers?.drag
 const identity=window.payload.id??window.payload.card?.id;
 const manifest=parseRigManifest(DRAGON_RIG,DRAGON_RIG.modelName);
 const player=new Player(DRAGON_SKIN,window.persona,identity==='claude'&&DRAGON_RIG.version==='1.0.1');
-if(player.claude){
-  const part=id=>manifest.parts.find(p=>p.id===id);
-  for(const {id,base,bone,src,bounds} of CLAUDE_STEP){
-    manifest.parts.push({...part(base),id,name:id,src,bounds,visible:true,opacity:1});
-    player.bindings[id]=bone==='tail1'?player.bindings.tail:{bone}
-  }
-  // The far ankle wears the same side-facing boot, behind the near shin.
-  for(const [id,base,target] of [['shoe_R_stride','shoe_L_stride','shoe_R'],['shoe_R_back','shoe_L_lining','shoe_R_lining']]){
-    const {src,bounds}=part(base);
-    const x=bounds.x+player.rest.shoeR[1]-player.rest.shoeL[1];
-    manifest.parts.push({...part(target),id,name:id,src,bounds:{...bounds,x}});
-    player.bindings[id]={bone:'shoeR'}
-  }
-}
 // Extra poses live with the furniture. Do not change the 42-layer pack
 // contract or put another character's clothes on an imported avatar.
 const art=SEATED_ART;
@@ -46,7 +33,13 @@ const cfg={bangsShadow:{alpha:0,offsetY:0}};
 // UV grids, clipping, GL state and premultiplied-alpha compositing unchanged.
 class DragonRenderer extends Live2DWebGLRenderer{
   shouldDeformFrame(){return true}
-  deformPart(part){if(part.meta.id.startsWith('desk')){room.skin(part,opts)}else player.skin(part)}
+  deformPart(part){
+    if(part.meta.id.startsWith('desk')){room.skin(part,opts);return}
+    if(part.meta.nearArm && (player.move<=.04 || part.meta.nearArm!==(player.right?'R':'L'))){
+      part.liveOpacity=0;part.needsDeform=false;return
+    }
+    player.skin(part);
+  }
 }
 const renderer=new DragonRenderer(stage,{onContextRestored:()=>renderer.loadRig(manifest,cfg).catch(fail)});
 let skeleton=false,paused=false,ptr=null,hit=false,last=0;
@@ -74,7 +67,7 @@ function overlay(){
     }
   }
 }
-let facingLeft=false,mirror=false,seated=false,requestedMirror=false;
+let walking=false,mirror=false,seated=false,requestedMirror=false;
 const localX=x=>mirror?innerWidth-x:x;
 function pickAt(x,y){
   const r=stage.getBoundingClientRect(),k=size();
@@ -83,15 +76,15 @@ function pickAt(x,y){
 }
 function draw(){
   room.position(opts);
-  const turns=player.claude?player.side:player.move>.16,atDesk=player.booth>.004;
+  const turns=player.move>.04,atDesk=player.booth>.004;
   const flip=requestedMirror && !atDesk;
   if(flip!==mirror){
     mirror=flip;
     for(const c of [stage,joints])c.style.transform=flip?'scaleX(-1)':'';
   }
-  if(turns!==facingLeft || seated!==atDesk){
+  if(turns!==walking || seated!==atDesk){
     seated=atDesk;
-    facingLeft=turns;
+    walking=turns;
     const layer=id=>manifest.parts.find(p=>p.id===id).zIndex;
     const z=({meta})=>{
       if(seated){
@@ -104,10 +97,16 @@ function draw(){
         if(/^(lace_|bead_)/.test(meta.id))return 85;
       }
       if(!turns)return meta.id==='cuff_R'&&player.jacket ? layer('hand_open')+1:meta.zIndex;
-      // A passing near knee occludes the far cuff, never the reverse.
-      if(meta.id==='shorts_R_stride')return layer('leg_L_upper')-.75;
-      if(['arm_R_sleeve','hand_R','cuff_R'].includes(meta.id))return layer('leg_R_upper')-.5;
-      if(['arm_L_sleeve','hand_L','cuff_L'].includes(meta.id))return layer('head_hood')-.5;
+      const far=player.right?'L':'R',near=player.right?'R':'L';
+      const id=meta.id;
+      if(id==='shorts_'+far)return layer('leg_L_sock')-.5;
+      if(/^(leg|shoe)_/.test(id)){
+        if(meta.reverseBoot)return layer(id==='shoe_R_stride_walk'?'shoe_L_stride':'shoe_L_lining');
+        if(id==='shoe_L_stride')return meta.zIndex;
+        return layer(id.replace(/_([LR])/,(_,side)=>side===far?'_R':'_L'));
+      }
+      if(['arm_'+far+'_sleeve','hand_'+far,'cuff_'+far].includes(id))return layer('leg_R_upper')-.5;
+      if(meta.nearArm===near || id==='hand_'+near || id==='cuff_'+near)return layer('head_hood')-.5;
       return meta.zIndex;
     };
     renderer.parts.sort((a,b)=>z(a)-z(b)||a.meta.zIndex-b.meta.zIndex);
@@ -147,11 +146,49 @@ function fail(e){
   if(host)host.postMessage({error:window.problem});else console.error(e);
 }
 async function boot(){
-  await room.load();
+  // At the shoulder only the visible part of the original sleeve can
+  // pass in front of the vest. Mask it once in bind space, then animate
+  // it on the same arm bones. No translucent cross-fade over the strap.
+  const shirt=manifest.parts.find(p=>p.id==='hoodie'),cover=new Image();
+  cover.src=shirt.src;await cover.decode();
+  for(const side of ['R','L']){
+    const arm=manifest.parts.find(p=>p.id==='arm_'+side+'_sleeve');
+    const img=new Image();img.src=arm.src;await img.decode();
+    const canvas=document.createElement('canvas');
+    canvas.width=img.width;canvas.height=img.height;
+    const ctx=canvas.getContext('2d'),b=arm.bounds;
+    ctx.drawImage(img,0,0);
+    const coat=shirt.bounds;
+    ctx.globalCompositeOperation='destination-out';
+    ctx.drawImage(cover,coat.x-b.x,coat.y-b.y,coat.w,coat.h);
+    const id=arm.id+'_front';
+    manifest.parts.push({...arm,id,name:id,src:canvas.toDataURL(),nearArm:side});
+    player.bindings[id]=player.bindings[arm.id];
+  }
+  // Reuse the pack's own forward shoe on the other ankle when walking
+  // right. The portrait, costume, bag and tail stay on their original side.
+  const ankle=side=>{
+    const b=manifest.parts.find(p=>p.id==='leg_'+side+'_sock').bounds;
+    return b.x+b.w/2
+  };
+  const ankleAxis=ankle('R')+ankle('L');
+  for(const type of ['stride','lining']){
+    const part=manifest.parts.find(p=>p.id==='shoe_L_'+type),id='shoe_R_'+type+'_walk';
+    const img=new Image();img.src=part.src;await img.decode();
+    const canvas=document.createElement('canvas');
+    canvas.width=img.width;canvas.height=img.height;
+    const ctx=canvas.getContext('2d');ctx.translate(img.width,0);ctx.scale(-1,1);ctx.drawImage(img,0,0);
+    const b=part.bounds,[,,ly]=player.rest.shoeL,[,,ry]=player.rest.shoeR;
+    manifest.parts.push({...part,id,name:id,reverseBoot:true,src:canvas.toDataURL(),
+      bounds:{...b,x:ankleAxis-b.x-b.w,y:b.y-ly+ry}});
+    player.bindings[id]={bone:'shoeR'}
+  }
+  await Promise.all([room.load(),fitTrousers(manifest,player)]);
   await Promise.all([renderer.loadRig(manifest,cfg), prepareTouch(manifest)]);
   draw();
   window.dragon={
     play(mode){player.choose(mode);paused=false},
+    heading(right){player.nextRight=right!==requestedMirror},
     direction(right){
       requestedMirror=right;
       if(player.booth<.004) draw();
@@ -188,7 +225,12 @@ async function boot(){
     window.dragon.seek=(t,bones=false)=>{
       if(t<player.time-.0001)throw Error('Capture times must increase');
       advance(t-player.time);skeleton=bones;draw();if(!bones)overlay();
-      return window.dragon.status;
+      const status=window.dragon.status;
+      const visible=renderer.parts.filter(p=>p.liveOpacity>.5).map(p=>p.meta.id);
+      status.facing={mirrored:mirror,heads:visible.filter(id=>id.startsWith('head_')),
+        shoes:visible.filter(id=>/^shoe_[LR]($|_stride)/.test(id)),
+        cuffs:visible.filter(id=>id.startsWith('shorts_'))};
+      return status;
     };
     capture(stage,joints,window.dragon);
   }else if(window.probeMode){

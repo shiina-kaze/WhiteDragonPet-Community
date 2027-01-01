@@ -11,7 +11,11 @@ for name in dragon gemini deepseek claude; do
 done
 for job in "${jobsToWait[@]}"; do wait "$job"; done
 cat "$d"/qa-*.log
-node 分层骨骼/check-hem.mjs "$d/walk-claude/trace.json" "$out/伙伴/claude"
+for name in dragon gemini deepseek claude;do
+ model="$out/伙伴/$name"
+ if [[ "$name" == dragon ]];then model="$out/小白龙.langcore/characters/white-dragon"; fi
+ node 分层骨骼/check-hem.mjs "$d/walk-$name/trace.json" "$model"
+done
 node --input-type=module - "$d" "$out" <<'JS'
 import fs from 'node:fs';
 import path from 'node:path';

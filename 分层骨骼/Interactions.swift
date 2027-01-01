@@ -113,7 +113,9 @@ extension Dragon {
             if walkX+panel.frame.width*0.5>screen.maxX-panel.frame.width*0.48 {right=false}
         }
         if index==0 {right=false}
-        run("dragon.direction(\(right));dragon.play('\(modes[index])')")
+        if index==4 || index==5 {run("dragon.heading(\(right))")}
+        if index==0 || index==6 {run("dragon.direction(\(right))")}
+        run("dragon.play('\(modes[index])')")
         tray?.menu=menu()
     }
     func menu()->NSMenu {
@@ -173,7 +175,10 @@ extension Dragon {
         switch tag {
         case 10:bones.toggle();run("dragon.toggle(\(bones))")
         case 11:paused.toggle();run("dragon.pause(\(paused))")
-        case 12:right.toggle();run("dragon.direction(\(right))")
+        case 12:
+            right.toggle()
+            let turn = (selected==4 || selected==5) ? "heading" : "direction"
+            run("dragon.\(turn)(\(right))")
         case 20...23:
             scale=tag-20;let w=sizes[scale]
             panel.setFrame(NSRect(x:panel.frame.midX-w/2,y:panel.frame.minY,width:w,height:w),display:true)

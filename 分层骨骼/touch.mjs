@@ -45,10 +45,6 @@ export function pick(parts,x,y){
     if(id.startsWith('shoe'))return 'shoe';
     if(/^(hand|arm|forearm|cuff)/.test(id))return 'hand';
     if(/^(eye|mouth)/.test(id))return 'cheek';
-    if(id==='head_turn'||id==='head_stride'){
-      if(v<208)return 'horn';
-      return v>320&&u<635?'cheek':'head';
-    }
     if(id==='head_hood'){
       if(window.persona==='deepseek'){
         if(v>226 && v<479 && (u<355 || u>695))return 'horn'

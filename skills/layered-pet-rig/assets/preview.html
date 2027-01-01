@@ -12,13 +12,13 @@ p{margin:14px 0 24px;overflow-wrap:anywhere}h2{font-size:14px;margin:18px 0 9px}
 button{border:none;border-radius:12px;padding:10px 4px;color:inherit;background:#ebe2ee;font:inherit;font-size:14px;cursor:pointer}
 button:hover{background:#decde6}button[aria-pressed=true]{color:white;background:#664583}
 nav{display:grid;gap:7px;grid-template-columns:repeat(3,1fr)}footer{margin:22px 0 0;padding-top:16px;border-top:1px solid #e3d6d2}
-#message{margin:20px auto 0;padding:11px 18px;border-radius:15px;background:white;max-width:27em;min-height:3.2em;overflow-wrap:anywhere}
+nav.checks{grid-template-columns:repeat(4,1fr)}#message{margin:20px auto 0;padding:11px 18px;border-radius:15px;background:white;max-width:27em;min-height:3.2em;overflow-wrap:anywhere}
 @media(max-width:720px){main{display:block;padding:16px}aside{padding:18px 4px}h1{font-size:26px}}
 </style>
 <main>
 <section><iframe id="scene" title="可互动的角色舞台"></iframe><p id="message" aria-live="polite">正在加载图层…</p></section>
 <aside>
-<small>桌面伙伴　/　动作预览</small>
+<small>桌伴小屋　/　动作预览</small>
 <h1 id="name"></h1><small id="credit"></small>
 <p id="greeting"></p>
 <h2>动作</h2><nav id="modes">
@@ -28,17 +28,17 @@ nav{display:grid;gap:7px;grid-template-columns:repeat(3,1fr)}footer{margin:22px 
 <h2>场景</h2><nav id="desks">
 <button data-desk="none" aria-pressed="true">自由活动</button><button data-desk="listen">听音室</button><button data-desk="work">办公桌</button>
 </nav>
-<h2>检查</h2><nav>
-<button id="bones" aria-pressed="false">骨架</button><button id="turn" aria-pressed="false">转向</button><button id="hold" aria-pressed="false">暂停</button>
+<h2>检查</h2><nav class="checks">
+<button id="bones" aria-pressed="false">骨架</button><button id="turn" title="收步后换方向走" aria-pressed="false">折返</button><button id="mirror" title="翻转画面检查左右细节" aria-pressed="false">镜像</button><button id="hold" aria-pressed="false">暂停</button>
 </nav>
-<footer>移过鼠标看他转头，点头发、手掌或衣袖试试。<br>预览在本机运行，不连接聊天服务或播放器。</footer>
+<footer>点「折返」看收步和换脚，点「镜像」翻转画面。<br>点头发、手掌或衣袖试试。预览仅在本机运行。</footer>
 </aside></main>
 <script type="text/plain" id="engine">/*PLAYER*/</script>
 <script>
 const $=id=>document.getElementById(id), frame=$('scene');
 const pack=JSON.parse(atob("PACK_BASE64")), card=pack.card;
 $('name').textContent=card.name;$('credit').textContent=card.author+'  ·  '+card.version;
-$('greeting').textContent=card.greeting;document.title=card.name+' · 桌面伙伴';
+$('greeting').textContent=card.greeting;document.title=card.name+' · 桌伴小屋';
 frame.onload=()=>{
  const w=frame.contentWindow,doc=frame.contentDocument;
  w.payload=pack;w.persona=pack.profile;
@@ -56,8 +56,16 @@ frame.onload=()=>{
      if(v==='wave'||v==='pat')d.react(v);else{desk('none');d.play(v);select('mode',v)}
      show(v==='pat'?'head':v);
    };
-   for(const [id,action] of [['bones','toggle'],['turn','direction'],['hold','pause']])$(id).onclick=()=>{
-     const value=$(id).ariaPressed!=='true';$(id).ariaPressed=String(value);d[action](value)
+   $('turn').onclick=()=>{
+     const right=$('turn').ariaPressed!=='true';
+     if(!['walk','run'].includes(document.querySelector('[data-mode][aria-pressed="true"]').dataset.mode)){
+       desk('none');d.play('walk');select('mode','walk')
+     }
+     d.pause(false);$('hold').ariaPressed='false';d.heading(right);
+     $('turn').ariaPressed=String(right);
+   };
+   for(const [id,action] of [['bones','toggle'],['mirror','direction'],['hold','pause']])$(id).onclick=()=>{
+     const value=$(id).ariaPressed!=='true';$(id).ariaPressed=String(value);d[action](value);if(id==='mirror')$('turn').ariaPressed=String($('turn').ariaPressed!=='true')
    };
    doc.onpointermove=e=>d.cursor(e.clientX,e.clientY,true);doc.onpointerleave=()=>d.unfollow();
    doc.onclick=e=>{const z=d.pickAt(e.clientX,e.clientY);d.tap(e.clientX,e.clientY);if(z){show(z);$('hold').ariaPressed='false'}};

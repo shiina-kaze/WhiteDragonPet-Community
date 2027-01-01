@@ -121,7 +121,7 @@ final class Surface: NSView {
     let resources = Bundle.main.resourceURL!
     var tray: NSStatusItem!
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if recording,CommandLine.arguments.count>4,["room","rooms","motion","hands"].contains(CommandLine.arguments[3]) {
+        if recording,CommandLine.arguments.count>4,["room","rooms","motion","turns","hands"].contains(CommandLine.arguments[3]) {
             let source=CommandLine.arguments[4]
             if let person=Persona.allCases.first(where:{$0.rawValue==source}) {role=person}
             else {
@@ -292,6 +292,9 @@ final class Surface: NSView {
             video=true
             queue=(0..<420).map {Double($0)/30}
             run("dragon.play('idle')")
+        } else if args[3]=="turns" {
+            video=true
+            queue=(0..<240).map{Double($0)/30}
         } else if args[3]=="motion" {
             video=true
             queue=(0..<360).map{Double($0)/30}
@@ -327,6 +330,16 @@ final class Surface: NSView {
             case 184: run("dragon.room({kind:'work',count:1})")
             case 285: run("dragon.room({kind:'work',count:1,request:true})")
             case 347: run("dragon.room({kind:'work',count:1})")
+            default: break
+            }
+        }
+        if CommandLine.arguments[3]=="turns" {
+            // Repeat the desktop's one-second pause at each boundary.
+            switch index {
+            case 0,68,184: run("dragon.play('idle')")
+            case 15,214: run("dragon.heading(false);dragon.play('walk')")
+            case 98: run("dragon.heading(true);dragon.play('walk')")
+            case 150: run("dragon.play('run')")
             default: break
             }
         }

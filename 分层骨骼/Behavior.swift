@@ -25,7 +25,8 @@ extension Dragon {
         if paused || surface.dragging {return}
         if turnAt>0 && t>=turnAt {
             turnAt=0;right.toggle()
-            run("dragon.direction(\(right));dragon.play('\(modes[selected])')")
+            let turn = selected==6 ? "direction" : "heading"
+            run("dragon.\(turn)(\(right));dragon.play('\(modes[selected])')")
         }
         guard t-lastTick>=0.15 else{return}
         lastTick=t
