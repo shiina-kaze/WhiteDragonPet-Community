@@ -233,7 +233,7 @@ sealed class Profile
     public int? X { get; set; }
     public int? Y { get; set; }
     public bool Work { get; set; } = true;
-    public bool TasksOnly { get; set; }
+    public bool TasksOnly { get; set; } = true;
     public bool Music { get; set; } = true;
     public bool Sway { get; set; } = true;
     public string App { get; set; } = "";

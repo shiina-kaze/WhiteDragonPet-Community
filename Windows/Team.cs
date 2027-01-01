@@ -202,7 +202,7 @@ sealed class Team(string root, bool testing)
         var crew = Pets.Where(p => p.Available).OrderByDescending(p => p == lead).ToList();
         var active = Pets.Where(p => p.P.Work && p.AppId != "" &&
             (p.AppId == "Codex" ? Jobs.Count > 0 || Jobs.Review || !p.P.TasksOnly && Running.Contains(p.AppId) :
-                Running.Contains(p.AppId))).Select(p => p.AppId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                !p.P.TasksOnly && Running.Contains(p.AppId))).Select(p => p.AppId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (Track.Playing) active.Add("listen");
         closed.IntersectWith(active); active.RemoveAll(closed.Contains);
         bool music = active.Remove("listen") && crew.Any(p => p.P.Music);

@@ -90,8 +90,12 @@ static class Verify
         var menu = d.Menu(); menu.IsOpen = true; await Task.Delay(120);
         team.BuildTray();
         Check(menu.IsOpen && menu.Items.Count >= 16 && team.Tray.Visible && team.Tray.ContextMenuStrip!.Items.Count >= 10, "pet and tray menus"); menu.IsOpen = false;
+        team.Running.UnionWith(["Codex", "Antigravity"]); team.Jobs = new(0); team.Coordinate();
+        Check(d.Station == "" && g.Station == "", "idle AI tools stay off desk by default");
+        g.P.TasksOnly = false;
         team.Running.UnionWith(["Codex", "Antigravity"]); team.Jobs = new(2); team.Track = new(true, "窗边的晚风", "桌面伙伴", "月景"); team.Coordinate();
         Check(d.Station == "Codex" && g.Station == "Antigravity" && f.Scene == "listen", "station owners and DJ");
+        g.P.TasksOnly = true;
         foreach (var p in team.Pets) await Shot(p, p.Card.id + "-room", 2);
         Check((await JS(d, "dragon.probeHit(170,490)")).ToString() == "station" &&
             (await JS(f, "dragon.probeHit(780,705)")).ToString() == "toggle", "device hit targets");

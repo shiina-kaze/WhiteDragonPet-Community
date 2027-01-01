@@ -73,7 +73,8 @@ extension Dragon {
             if !stations.contains(where:{$0.id==app.id}) {stations.append(app)}
             guard pet.model.options.workDesk != false else{continue}
             let codex=app.id==Workstation.codex.id
-            let open=model.openApps.contains(app.id) && (!codex || pet.model.options.onlyTasks != true)
+            let alwaysOn=pet.model.options.onlyTasks == false
+            let open=model.openApps.contains(app.id) && alwaysOn
             guard open || (codex && doing) else{continue}
             if owners[app.id]==nil || !available.contains(where:{$0.role==owners[app.id]}) {owners[app.id]=pet.role}
             if !active.contains(where:{$0.id==app.id}) {active.append(app)}

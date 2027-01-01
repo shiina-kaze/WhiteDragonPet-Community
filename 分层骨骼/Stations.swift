@@ -38,21 +38,29 @@ struct WorkstationSettings:View {
                     }
                     model.options.station=Workstation(id:id,name:id==Workstation.codex.id ? "Codex":url.deletingPathExtension().lastPathComponent)
                     model.options.workDesk=true
+                    model.options.onlyTasks = id==Workstation.codex.id ? true:false
                 }
                 if model.options.station != nil {
-                    Button(Workstation.defaultApp(model.role)==nil ? "解除":"恢复默认"){model.options.station=nil}
+                    Button(Workstation.defaultApp(model.role)==nil ? "解除":"恢复默认"){model.options.station=nil;model.options.onlyTasks=nil}
                 }
             }
             if let station=model.station {
-                Toggle("运行时自动显示办公桌",isOn:Binding(get:{model.options.workDesk != false},set:{model.options.workDesk=$0}))
                 if station.id==Workstation.codex.id {
-                    Toggle("只在有任务或待确认时显示",isOn:Binding(get:{model.options.onlyTasks==true},set:{model.options.onlyTasks=$0})).disabled(model.options.workDesk==false)
+                    Toggle("有任务时自动显示办公桌",isOn:Binding(get:{model.options.workDesk != false},set:{model.options.workDesk=$0}))
+                    Toggle("工具打开即常驻办公桌",isOn:Binding(get:{model.options.onlyTasks==false},set:{model.options.onlyTasks = !$0})).disabled(model.options.workDesk==false)
+                    Button("打开 "+station.name){model.owner?.captain.openStation(station)}
+                    Text("默认只在有任务进行或待确认时显示办公桌；开启常驻后，只要应用打开就会显示。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }else{
+                    Toggle("工具打开即常驻办公桌",isOn:Binding(get:{model.options.workDesk != false && model.options.onlyTasks==false},set:{on in
+                        model.options.workDesk=true;model.options.onlyTasks = !on
+                    }))
+                    Button("打开 "+station.name){model.owner?.captain.openStation(station)}
+                    Text("默认仅在通讯录显示运行状态，无任务时不打扰桌面；开启后只要该应用打开就会显示办公桌。")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                Button("打开 "+station.name){model.owner?.captain.openStation(station)}
-                Text(station.id==Workstation.codex.id ? "运行任务时自动切到办公桌，点桌上的显示器可回到会话。":"打开对应应用时自动切到办公桌，点桌上的显示器可切回应用。")
-                    .font(.caption).foregroundStyle(.secondary)
             }else{
-                Text("选择想关联的应用，打开它时伙伴会自动切到办公桌。").font(.caption).foregroundStyle(.secondary)
+                Text("选择想关联的应用，可按需设为打开时常驻办公桌。").font(.caption).foregroundStyle(.secondary)
             }
         }
     }

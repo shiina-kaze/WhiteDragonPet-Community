@@ -433,13 +433,13 @@ extension Dragon {
                   NSRunningApplication.runningApplications(withBundleIdentifier:station.id).isEmpty ? "closed":"running")
         }
         readStations()
-        if model.openApps.contains(Workstation.antigravity.id) {
-            guard gem.model.deskApp == .antigravity else{throw Problem("实际 Antigravity 未分配给小基米")}
-            try await gem.pose("本机·Antigravity","dragon.sample(2)")
-            print("PASS live NSWorkspace → Antigravity desk")
-        }
+        // Default behavior: merely having AI tools open with no active task must NOT open desks.
+        model.openApps=[Workstation.codex.id,Workstation.antigravity.id];model.busy=false;coordinate()
+        guard assignedWork==nil,gem.model.deskApp==nil else{throw Problem("无任务时默认弹出了办公桌")}
+        // Enabling always-on toggle opens desk whenever the tool is running.
+        gem.model.options.onlyTasks=false
         model.openApps=[Workstation.antigravity.id];coordinate()
-        guard assignedWork===gem,gem.model.deskApp == .antigravity else{throw Problem("单独启动 Antigravity 分配错误")}
+        guard assignedWork===gem,gem.model.deskApp == .antigravity else{throw Problem("开启常驻后 Antigravity 分配错误")}
         model.openApps.insert(Workstation.codex.id)
         model.busy=true
         track(true,"远方的灯","纸飞机社",98,nil,announce:false)
@@ -456,13 +456,13 @@ extension Dragon {
         setVisible(gem,true);setVisible(sea,true)
         roomAction("close",from:gem)
         guard gem.model.deskApp == nil,model.deskApp == .codex else{throw Problem("收起一个工作站影响其他伙伴")}
-        model.openApps.removeAll();model.busy=false;track(false,"","",0,nil,announce:false)
+        model.openApps.removeAll();model.busy=false;track(false,"","",0,nil,announce:false);gem.model.options.onlyTasks=nil
         guard lastAssignment.isEmpty else{throw Problem("任务结束工作站残留")}
         let other=Workstation(id:"example.local",name:"自选应用")
-        sea.model.options.station=other;model.openApps=[other.id];coordinate()
+        sea.model.options.station=other;sea.model.options.onlyTasks=false;model.openApps=[other.id];coordinate()
         guard assignedWork===sea,sea.model.deskApp==other else{throw Problem("自选工作站无法联动")}
-        sea.model.options.station=nil;model.openApps.removeAll();coordinate()
-        print("PASS Codex + Antigravity, station-specific close, 2 workstations + music → 1 user, custom binding, exit and free landing")
+        sea.model.options.station=nil;sea.model.options.onlyTasks=nil;model.openApps.removeAll();coordinate()
+        print("PASS default tasks-only desk (idle apps stay free), always-on toggle, 2 workstations + music, custom binding, exit")
     }
     func checkPack(_ source:URL) async throws{
         let role=Persona(pack:try CharacterPack(url:source))
