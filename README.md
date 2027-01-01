@@ -1,26 +1,62 @@
-# 小白龙 · 桌面伙伴
+# 桌伴小屋
 
-白发紫眼的小白龙，住在桌面上。平时他会跟着鼠标看，空闲半分钟就出发散步。点龙角、脸颊、手掌或尾巴，会得到不同的动作和回答。
+小白龙、小基米、小肥鱼和小克住在同一张桌面上。你可以让小白龙留意 Codex，让小基米陪你听歌，再把小克拖到屏幕边上散步。四位伙伴各有自己的房间、对话记录和设置。
 
-**Mac 2.4.0**　[下载安装包、制作 Skill 和示例角色](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/tag/v2.4.0) · [使用与构建](分层骨骼/说明.md) · [分享作品](CONTRIBUTING.md)
+[下载 Mac 2.5.0](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.5.0/DeskMates-2.5.0-arm64.dmg) · [下载 Windows 2.4.0](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.4.0/WhiteDragonPet-2.4.0-win-x64-Setup.exe) · [观看四人动作演示](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.5.0/DeskMates-preview.mp4) · [自己做角色](docs/角色制作.md)
 
-![工作站与听音室](docs/stations.png)
+![四位伙伴的实机画面。上排是听音室，下排是办公桌，从左到右依次为小白龙、小基米、小肥鱼和小克。](docs/cover.png)
 
-| 桌面伙伴 | 房间 | 工作站 |
+## 第一次打开
+
+| 系统 | 安装与启动 |
+| --- | --- |
+| macOS 14 或更高版本，Apple 芯片 | 打开 DMG，把「桌伴小屋」拖到「应用程序」后启动。点击菜单栏的爪印可以找回通讯录。GitHub 下载包使用临时签名，尚未做 Apple 公证。 |
+| Windows 10 2004 或更新版本、Windows 11，x64 | 运行安装程序，按提示安装 WebView2。当前 Windows 安装包是三人版 2.4.0，在开始菜单里仍叫「小白龙 · 桌面伙伴」。双击系统托盘图标打开通讯录。 |
+
+从 Mac 旧版升级时，先退出「小白龙」，再打开「桌伴小屋」。原有角色 ID 和设置目录沿用。已有名单会保留，在通讯录打开小克右侧的开关即可请他出来。下文截图与四人操作以 Mac 2.5.0 为准。
+
+
+## 先试这三个动作
+
+1. **请伙伴出来。** 点通讯录右侧开关，点「集合」让已显示的伙伴回到屏幕底部。点头像进入聊天，点齿轮调整这个角色的行为。所有人都收起后，菜单栏爪印仍可打开通讯录。
+2. **让他走几步。** 点鞋可以走一小段，右键选「散步」让他来回走。拖住角色松手，看看他怎样落地。想停下时选「日常 · 自由活动」。
+3. **换到房间里。** 在通讯录下方选「听音室」或「办公桌」。也可以右键指定某一位伙伴进入房间。切回「自动」恢复分工。关闭场景时，音乐和工作应用继续运行。
+
+<p align="center"><img src="docs/contacts.png" alt="通讯录，四个角色各有设置、更多和显示开关" width="325">　<img src="docs/import.png" alt="导入示例角色纸鸢后的五人通讯录" width="325"></p>
+
+## 一边工作，一边听歌
+
+![三位伙伴同时工作、听歌和自由活动的实机画面](docs/stations.png)
+
+| 伙伴 | 房间 | 工作站 |
 | --- | --- | --- |
-| 小白龙 · ChatGPT | 月窗书房 | Codex，可显示任务数和待确认状态 |
-| 小基米 · Gemini | 观星台 | Antigravity，应用启动时入座 |
-| 小肥鱼 · DeepSeek | 海底舱 | 在角色设置中选择已安装的 Mac 应用 |
+| 小白龙 · ChatGPT | 月窗书房 | Codex，可显示任务和待确认状态 |
+| 小基米 · Gemini | 观星台 | Antigravity |
+| 小肥鱼 · DeepSeek | 海底舱 | 在齿轮中选择本机应用 |
+| 小克 · Claude | 港湾修理铺 | 在齿轮中选择本机应用 |
 
-打开通讯录，点头像聊天，齿轮设置，右侧开关控制桌面显示。点办公桌上的显示器可切回对应应用。工作站和听歌同时运行时，伙伴们自动分工，只有一位时，其他状态显示在小窗里。自由拖动会有落地反应，拖动房间保持坐姿。真实专辑封面和备用月景共用一个画架。
+- 在「角色设置 → 专属工作站 → 选择应用」给可自选的角色指定应用。启动对应应用，伙伴会到桌前。点显示器可切回工作窗口。任务提醒只显示状态，授权操作由你确认。
+- 播放音乐后，空闲的伙伴会到听音室托腮听歌。点黑胶暂停或继续，点封面看歌曲信息。只有一位伙伴时，另一项任务会放到小窗。
+- 如果没有自动入座，先切到「自动」，检查角色是否正在手动散步、停靠、睡觉或处于安静模式，再看齿轮里的自动场景开关。
 
-新角色从通讯录顶部的「导入」添加，使用单个 ZIP 文件。角色行的「…」提供导出、投稿和 GitHub 发布。示例 paper-crane.zip 使用小白龙造型，演示独立台词、人设、工作站设置和换房间。制作与分享步骤见[投稿指南](CONTRIBUTING.md)。
+## 聊天和本机功能
 
-适用于 Apple 芯片，macOS 14 起。打开 DMG，把小白龙拖入 Applications。应用使用本地临时签名，未做 Apple 公证。双击角色打开聊天，右键或菜单栏爪印管理动作与设置。普通桌面动作不消耗模型额度。
+桌面动作、房间预览和导入示例可以先试，不需要填写模型密钥。想聊天时，点头像进入对话，再进齿轮选择服务商和模型，按接口要求填写密钥。已有本机 Codex 登录的用户可以选择「Codex · 本机登录」。每位伙伴可单独设置。
 
-## 工程入口
+在 Mac 上可以试着输入「现在几点」「下一首」「散步」。语音唤醒词仍是「小白龙」。用到麦克风、音乐控制或「看前台窗口内容」时再按系统提示授权。看窗口功能使用本地文字识别。更多操作、权限和构建命令见 [Mac 使用说明](分层骨骼/说明.md)。
 
-- [分层骨骼](分层骨骼) 包含 Mac 原生宿主、绘制引擎、角色拆层、动作、API 和打包脚本。
-- [角色设计](角色设计) 保留原始画稿和动作素材。
-- [layered-pet-rig](skills/layered-pet-rig) 提供标定与绑定脚本。Release 中的 ZIP 另含实际生产用的拆层和驱动代码。
-- 引擎取自 [LangCore Studio](https://github.com/Misakago/langcore-live2d-studio)，见 [源码说明](分层骨骼/vendor/langcore/NOTICE.md) 与 [许可](分层骨骼/vendor/langcore/LICENSE)。
+## 添加第五位伙伴
+
+下载 [示例角色 paper-crane.zip](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.5.0/paper-crane.zip)，保留 ZIP。打开「通讯录 → 导入」，选择文件，核对简介和作者后点「添加伙伴」。纸鸢借用小白龙原画，演示独立人设和观星台房间。也可以下载 [离线预览](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.5.0/paper-crane-preview.html) 在浏览器里试动作。
+
+**想做自己的角色**，下载 [layered-pet-rig.zip](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.5.0/layered-pet-rig.zip)，按 [角色制作指南](docs/角色制作.md) 安装到 Codex。先让它联网找参考、用图像模型画一张全身立绘。等你选定具体版本后才会拆层、绑骨、制作房间与台词，最后在成品里逐帧检查走跑和坐姿。
+
+> 用 $layered-pet-rig 为桌伴小屋做一个原创少年角色。主题是雨后邮差。先找参考图，给我看一张全身立绘。我确认后再开始拆层、绑定和测试。
+
+## 这版改了什么
+
+应用改名为「桌伴小屋」。小克的左右裤管分开跟随各自的大腿，换腿时远侧裤口随遮挡退到后面。下面两排是同一时间点的实机帧，上排 2.4.2，下排 2.5.0。[看三分之一速的对比视频](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/download/v2.5.0/Claude-gait.mp4)
+
+![小克的裤口在迈步、换腿和跑步三处的对照](docs/hem.png)
+
+[全部下载和 SHA-256](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/tag/v2.5.0) · [导出和投稿](CONTRIBUTING.md) · [制作 Skill 源码](skills/layered-pet-rig/SKILL.md) · [动作验收表](skills/layered-pet-rig/references/acceptance.md) · [引擎说明](分层骨骼/vendor/langcore/NOTICE.md)

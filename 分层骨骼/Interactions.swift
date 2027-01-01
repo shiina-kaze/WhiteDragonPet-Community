@@ -68,7 +68,7 @@ extension Dragon {
     private func presentDirectory(){
         if chat==nil {
             let win=NSWindow(contentRect:NSRect(x:0,y:0,width:406,height:639),styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
-            win.title="桌面伙伴";win.isReleasedWhenClosed=false
+            win.title="桌伴小屋";win.isReleasedWhenClosed=false
             win.titlebarAppearsTransparent=true;win.titleVisibility = .hidden
             win.backgroundColor=NSColor(cream);win.appearance=NSAppearance(named:.aqua)
             win.level = .floating
@@ -125,7 +125,7 @@ extension Dragon {
         func submenu(_ title:String)->NSMenu {
             let sub=NSMenu();let item=m.addItem(withTitle:title,action:nil,keyEquivalent:"");item.submenu=sub;return sub
         }
-        add("桌面伙伴 · 通讯录…",53)
+        add("桌伴小屋 · 通讯录…",53)
         add("和"+role.name+"聊天…",50)
         add("陪伴设置…",51)
         add("安静模式",52,model.options.quiet)
@@ -160,7 +160,7 @@ extension Dragon {
         add("显示骨骼",10,bones,display)
         add(paused ? "继续播放":"暂停动作",11)
         add("回到屏幕右下角",30)
-        m.addItem(.separator());add(role == .dragon ? "退出小白龙":"让"+role.name+"回家",40)
+        m.addItem(.separator());add(role == .dragon ? "退出桌伴小屋":"让"+role.name+"回家",40)
         return m
     }
     @objc func select(_ sender:NSMenuItem){

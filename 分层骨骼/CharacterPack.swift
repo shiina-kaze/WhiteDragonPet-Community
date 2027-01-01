@@ -140,7 +140,7 @@ struct CharacterPack {
         rig["modelName"]=card.rigProfile
         let rooms=["room.png","props.png"]
         for key in rooms {_=try png(key,1254,1254)}
-        let payload:Object=["rig":rig,"skin":skin,"art":rooms.map(uri)]
+        let payload:Object=["id":card.id,"rig":rig,"skin":skin,"art":rooms.map(uri)]
         // Serialize data as JSON, never as code or HTML from the archive.
         self.payload=String(decoding:try JSONSerialization.data(withJSONObject:payload,options:.withoutEscapingSlashes),as:UTF8.self)
             .replacingOccurrences(of:"<",with:"\\u003c")

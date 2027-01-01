@@ -20,8 +20,8 @@ struct Persona:Hashable {
         pack=try! CharacterPack(url:Bundle.main.url(forResource:id,withExtension:"zip")!)
         rawValue=id
     }
-    static let dragon=Persona("dragon"),gemini=Persona("gemini"),deepseek=Persona("deepseek")
-    static var guests=[gemini,deepseek]
+    static let dragon=Persona("dragon"),gemini=Persona("gemini"),deepseek=Persona("deepseek"),claude=Persona("claude")
+    static var guests=[gemini,deepseek,claude]
     static var allCases:[Persona] {[dragon]+guests}
     func line(_ key:String)->String {card.lines[key]!.randomElement()!}
     var defaults:Options {
@@ -147,7 +147,7 @@ struct TeamSettings:View {
     @ObservedObject var model:Companion
     var body:some View{
         Section("同屏伙伴"){
-            Button("管理桌面伙伴"){pet.showContacts()}
+            Button("打开桌伴小屋通讯录"){pet.showContacts()}
             Button("集合到身边"){pet.gather()}
         }
         Section("Codex 任务"){

@@ -111,13 +111,13 @@ extension Dragon {
         if role != .dragon {captain.showRecord(force:force);return}
         if force {hideThisSong=false;recordExplicit=true}
         guard needsMusicCard else{record?.orderOut(nil);return}
-        if record==nil {record=mini("桌面伙伴 · 正在播放",RecordCard(state:model))}
+        if record==nil {record=mini("桌伴小屋 · 正在播放",RecordCard(state:model))}
         placeRecord()
         if !testing {record?.orderFrontRegardless()}
     }
     func showDuty(){
         guard needsDutyCard else{dutyWindow?.orderOut(nil);return}
-        if dutyWindow==nil {dutyWindow=mini("桌面伙伴 · 任务",DutyCard(state:model))}
+        if dutyWindow==nil {dutyWindow=mini("桌伴小屋 · 任务",DutyCard(state:model))}
         if let view=dutyWindow?.contentView {view.layoutSubtreeIfNeeded();dutyWindow?.setContentSize(view.fittingSize)}
         placeRecord()
         if !testing {dutyWindow?.orderFrontRegardless()}

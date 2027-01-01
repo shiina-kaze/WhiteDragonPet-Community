@@ -13,7 +13,7 @@ enum PackSharing {
         let process=Process(),pipe=Pipe()
         process.executableURL=URL(fileURLWithPath:gh)
         process.arguments=["release","create",tag,zip.path,"--repo",repository,"--latest=false",
-                           "--title="+card.name+" · "+card.version,"--notes","桌面伙伴角色包。下载 ZIP 后，在通讯录中点「导入」。"]
+                           "--title="+card.name+" · "+card.version,"--notes","桌伴小屋角色包。下载 ZIP 后，在通讯录中点「导入」。"]
         process.standardOutput=pipe;process.standardError=pipe;process.standardInput=FileHandle.nullDevice
         try process.run()
         let report=pipe.fileHandleForReading.readDataToEndOfFile()

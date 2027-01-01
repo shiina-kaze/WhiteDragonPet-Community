@@ -132,7 +132,7 @@ extension Dragon {
                 let code=failure[NSAppleScript.errorNumber] as? Int ?? -1
                 DispatchQueue.main.async {
                     if !announce {return}
-                    let text=code == -1743 ? "请在系统设置的「隐私与安全性 → 自动化」里允许小白龙控制音乐。":"音乐暂时没能响应（\(code)），请先在音乐里选一首歌。"
+                    let text=code == -1743 ? "请在系统设置的「隐私与安全性 → 自动化」里允许桌伴小屋控制音乐。":"音乐暂时没能响应（\(code)），请先在音乐里选一首歌。"
                     self?.say(text);self?.model.notice=text
                 }
                 return

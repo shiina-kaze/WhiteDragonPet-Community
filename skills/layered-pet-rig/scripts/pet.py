@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""WhiteDragonPet character workspace, packer and offline preview. Python 3.10+."""
-import argparse, base64, json, math, re, tempfile, zipfile
+"""DeskMates character workspace, packer and offline preview. Python 3.10+."""
+import argparse, base64, hashlib, shutil, json, math, re, tempfile, zipfile
 from pathlib import Path
 from bind import read, write, verify, build, layers_from, png_size
 
@@ -94,10 +94,46 @@ def materialize(root, dest, card, recipe):
         verify(not path.is_symlink() and path.resolve().is_relative_to(root.resolve()),"不能使用外部链接")
         (dest/f).write_bytes(path.read_bytes())
 
+def digest(file):
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+def reviewed(folder):
+    state=read(folder/"design.json")
+    verify(digest(folder/"portrait.png")==state["sha256"],"立绘发生变化。请另存新版样稿并重新确认。")
+    return state
+
+def approval(folder):
+    state=reviewed(folder)
+    verify(state.get("reply","").strip(),"立绘待用户确认。请先展示该版样稿，收到明确回复后才可开始制作。")
+    return state
+
+def check_design(folder):
+    record=folder/".design"
+    if not record.is_dir(): return  # Existing workspaces from earlier releases
+    state=approval(record)
+    card=read(folder/"manifest.json")
+    for name,old in state["starterImages"].items():
+        verify(digest(folder/name)!=old,"仍在使用示例图，请换成已确认的角色 "+name)
+    for key,old in state["starterText"].items():
+        verify(card[key]!=old,"请改写示例设定 "+key)
+    unchanged=[event for event,lines in state["starterLines"].items() if card["lines"].get(event)==lines]
+    verify(not unchanged,"请改写示例台词 "+", ".join(unchanged))
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="action",required=True)
-    new=sub.add_parser("init",help="从示例或导出的角色包建立独立工程")
+    draft=sub.add_parser("draft",help="保存带参考来源的立绘样稿，等待用户评审")
+    draft.add_argument("folder",type=Path)
+    draft.add_argument("portrait",type=Path)
+    draft.add_argument("--source",action="append",required=True,help="来源链接或用户提供的文件名及提炼元素，可重复传入")
+    approve=sub.add_parser("approve",help="仅在用户明确同意这一版立绘后记录用户原话")
+    approve.add_argument("folder",type=Path)
+    approve.add_argument("--reply",required=True)
+    new=sub.add_parser("init",help="从已确认的样稿建立新角色工程")
+    new.add_argument("--design",type=Path,required=True)
+    edit=sub.add_parser("edit",help="从已有角色包恢复工程，保留原 ID 和立绘，供维护使用")
+    edit.add_argument("folder",type=Path)
+    edit.add_argument("template",type=Path)
     new.add_argument("folder",type=Path)
     new.add_argument("--template",type=Path,default=ASSETS/"starter.zip")
     for arg in ["id","name","author"]: new.add_argument("--"+arg,required=True)
@@ -109,14 +145,41 @@ def main():
     view.add_argument("zip",type=Path)
     view.add_argument("html",type=Path)
     args=parser.parse_args()
+    if args.action=="draft":
+        w,h=png_size(args.portrait)
+        verify(w>0 and h>0 and all(src.strip() for src in args.source),"需要有效立绘及参考来源")
+        args.folder.mkdir(exist_ok=False,parents=True)
+        portrait=args.folder/"portrait.png"
+        shutil.copyfile(args.portrait,portrait)
+        write(args.folder/"design.json",dict(size=[w,h],sources=args.source,sha256=digest(portrait),reply=None))
+        print("待用户确认，先展示这一版立绘",portrait)
+        return
+    if args.action=="approve":
+        state=reviewed(args.folder)
+        verify(not state["reply"] and args.reply.strip(),"请核对样稿版本与用户确认原话")
+        state["reply"]=args.reply.strip()
+        write(args.folder/"design.json",state)
+        print("已记录用户对本版立绘的确认",args.folder)
+        return
     with tempfile.TemporaryDirectory() as tmp:
         folder=Path(tmp)/"model"
-        if args.action=="init":
-            verify(args.id not in ("dragon","gemini","deepseek","white-dragon"),"请为新角色选择独立 id")
+        if args.action in ("init","edit"):
+            if args.action=="init":
+                state=approval(args.design)
+                verify(args.id not in ("dragon","gemini","deepseek","claude","white-dragon"),"请为新角色选择独立 id")
             card=unpack(args.template,folder)
-            card.update(id=args.id,name=args.name,author=args.author,version="1.0.0",platform="自制伙伴")
-            valid_card(card)
+            if args.action=="init":
+                verify(args.id!=card["id"],"新角色不能沿用模板 ID")
+                state.update(starterText={k:card[k] for k in ("identity","greeting")},starterLines=card["lines"],
+                             starterImages={k:digest(folder/k) for k in ("avatar.png","parts/head_hood.png")})
+                card.update(id=args.id,name=args.name,author=args.author,version="1.0.0",platform="自制伙伴")
+                valid_card(card)
             args.folder.mkdir(exist_ok=False,parents=True)
+            if args.action=="init":
+                design=args.folder/".design"
+                design.mkdir()
+                shutil.copyfile(args.design/"portrait.png",design/"portrait.png")
+                write(design/"design.json",state)
             write(args.folder/"manifest.json",card)
             write(args.folder/"recipe.json",layers_from(folder))
             for f in FILES:
@@ -124,10 +187,11 @@ def main():
                     file=args.folder/f
                     file.parent.mkdir(exist_ok=True)
                     file.write_bytes((folder/f).read_bytes())
-            print("已建工程。请填写自己的设定、问候与台词，并替换原画。",args.folder)
+            print("已建新工程，请按确认稿替换原画和台词。" if args.action=="init" else "已还原原角色工程。",args.folder)
         elif args.action=="pack":
             for f in ["manifest.json","recipe.json"]:
                 verify(not (args.folder/f).is_symlink(),"配置不能引用外部文件")
+            check_design(args.folder)
             materialize(args.folder,folder,read(args.folder/"manifest.json"),read(args.folder/"recipe.json"))
             export(folder,args.zip)
         else:

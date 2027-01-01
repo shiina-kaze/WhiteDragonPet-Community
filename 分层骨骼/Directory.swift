@@ -20,7 +20,7 @@ struct DirectoryView:View {
                 VStack(alignment:.leading,spacing:0) {
                     HStack(alignment:.center){
                         VStack(alignment:.leading,spacing:4){
-                            Text("桌面伙伴").font(.system(size:26,weight:.bold))
+                            Text("桌伴小屋").font(.system(size:26,weight:.bold))
                             Text("\(root.roster.filter(\.onDesktop).count) 位在桌面上").foregroundStyle(grape).font(.callout)
                         }
                         Spacer()

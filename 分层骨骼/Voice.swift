@@ -86,10 +86,10 @@ enum DragonSpeech {
         Task{
             let allow=await AVCaptureDevice.requestAccess(for:.audio)
             guard serial==generation else{return}
-            if !allow {failed("请在系统设置的隐私与安全性中允许小白龙使用麦克风。");return}
+            if !allow {failed("请在系统设置的隐私与安全性中允许桌伴小屋使用麦克风。");return}
             let granted=await withCheckedContinuation{cont in SFSpeechRecognizer.requestAuthorization{cont.resume(returning:$0)}}
             guard serial==generation else{return}
-            if granted != .authorized {failed("请在隐私与安全性的语音识别中允许小白龙。");return}
+            if granted != .authorized {failed("请在隐私与安全性的语音识别中允许桌伴小屋。");return}
             guard let recognizer=SFSpeechRecognizer(locale:Locale(identifier:"zh-CN")),recognizer.supportsOnDeviceRecognition else {
                 failed("这台 Mac 的本机中文识别暂不可用，请先下载普通话听写语言。");return
             }

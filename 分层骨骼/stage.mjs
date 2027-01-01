@@ -7,7 +7,38 @@ import {Player} from './motion.mjs';
 
 const stage=document.querySelector('#stage'), joints=document.querySelector('#joints');
 const manual=window.captureMode===true,host=window.webkit?.messageHandlers?.dragon;
-const manifest=parseRigManifest(DRAGON_RIG,DRAGON_RIG.modelName), player=new Player(DRAGON_SKIN,window.persona);
+const identity=window.payload.id??window.payload.card?.id;
+const manifest=parseRigManifest(DRAGON_RIG,DRAGON_RIG.modelName);
+const player=new Player(DRAGON_SKIN,window.persona,identity==='claude'&&DRAGON_RIG.version==='1.0.1');
+if(player.claude){
+  const part=id=>manifest.parts.find(p=>p.id===id);
+  for(const {id,base,bone,src,bounds} of CLAUDE_STEP){
+    manifest.parts.push({...part(base),id,name:id,src,bounds,visible:true,opacity:1});
+    player.bindings[id]=bone==='tail1'?player.bindings.tail:{bone}
+  }
+  // The far ankle wears the same side-facing boot, behind the near shin.
+  for(const [id,base,target] of [['shoe_R_stride','shoe_L_stride','shoe_R'],['shoe_R_back','shoe_L_lining','shoe_R_lining']]){
+    const {src,bounds}=part(base);
+    const x=bounds.x+player.rest.shoeR[1]-player.rest.shoeL[1];
+    manifest.parts.push({...part(target),id,name:id,src,bounds:{...bounds,x}});
+    player.bindings[id]={bone:'shoeR'}
+  }
+}
+// Extra poses live with the furniture. Do not change the 42-layer pack
+// contract or put another character's clothes on an imported avatar.
+const art=SEATED_ART;
+const sleeve=art.sleeves[identity==='paper-crane'?'dragon':identity];
+player.deskSleeves=typeof sleeve==='string';
+for(const side of ['R','L']){
+  const hand=manifest.parts.find(p=>p.id==='hand_'+side);
+  const [,x,y]=player.rest['wrist'+side];
+  const add=(id,src,w,h)=>{
+    manifest.parts.push({...hand,id,name:id,src,bounds:{x:x-w/2,y:y-20,w,h},meshCols:10,meshRows:22});
+    player.bindings[id]={bone:'wrist'+side}
+  };
+  add('hand_'+side+'_listen',art[side],side==='R'?96:80,side==='R'?104:124);
+  if(player.deskSleeves)add('forearm_'+side,sleeve,156,246)
+}
 const room=new Room(stage,player,manifest);
 const opts={zoom:.828,panX:.015,panY:-.128,showMesh:false};
 const cfg={bangsShadow:{alpha:0,offsetY:0}};
@@ -52,7 +83,7 @@ function pickAt(x,y){
 }
 function draw(){
   room.position(opts);
-  const turns=player.move>.16,atDesk=player.booth>.004;
+  const turns=player.claude?player.side:player.move>.16,atDesk=player.booth>.004;
   const flip=requestedMirror && !atDesk;
   if(flip!==mirror){
     mirror=flip;
@@ -65,13 +96,16 @@ function draw(){
     const z=({meta})=>{
       if(seated){
         if(meta.id.startsWith('desk'))return meta.id==='desk'?100:101;
-        if(meta.id==='cuff_R')return 132;
-        if(meta.id==='hand_open'||meta.id==='hand_R'||meta.id==='hand_R_keys')return 130+meta.zIndex/50;
+        if(meta.id==='cuff_R'||meta.id==='forearm_R')return 132;
+        if(meta.id==='forearm_L')return 113;
+        if(meta.id==='hand_open'||meta.id.startsWith('hand_R'))return 130+meta.zIndex/50;
         if(/^(arm_|hand_|cuff_)/.test(meta.id))return 110+meta.zIndex/50;
         if(meta.id==='head_hood'||/^(hair_|eye_|mouth_)/.test(meta.id))return 120+meta.zIndex/50;
         if(/^(lace_|bead_)/.test(meta.id))return 85;
       }
       if(!turns)return meta.id==='cuff_R'&&player.jacket ? layer('hand_open')+1:meta.zIndex;
+      // A passing near knee occludes the far cuff, never the reverse.
+      if(meta.id==='shorts_R_stride')return layer('leg_L_upper')-.75;
       if(['arm_R_sleeve','hand_R','cuff_R'].includes(meta.id))return layer('leg_R_upper')-.5;
       if(['arm_L_sleeve','hand_L','cuff_L'].includes(meta.id))return layer('head_hood')-.5;
       return meta.zIndex;
@@ -147,7 +181,7 @@ async function boot(){
       host?.postMessage({touch:zone});
       paused=false;
     },
-    get status(){return {cover:!!room.img,station:room.data.station??"",mode:player.current,time:player.time,layers:DRAGON_RIG.parts.length,room:player.desk,seated:player.booth,wave:player.wave,hx:player.hx,hy:player.hy,keys:player.tapKeys,keyColumns:player.keyPose.map(k=>k?.column??-1),request:player.request,
+    get status(){return {hands:['R','L'].map(side=>player.handPose(side)),cover:!!room.img,station:room.data.station??"",mode:player.current,time:player.time,layers:DRAGON_RIG.parts.length,room:player.desk,seated:player.booth,wave:player.wave,hx:player.hx,hy:player.hy,keys:player.tapKeys,keyColumns:player.keyPose.map(k=>k?.column??-1),request:player.request,
       bones:Object.keys(player.rest).length,points:player.points,gait:player.gait,depth:player.depth,ground:player.ground,blink:player.shut,smile:player.smile,listening:player.music}},
   };
   if(manual){

@@ -14,6 +14,7 @@ function rotate(m,x,y,angle,dx=0,dy=0){
   return [a,b,u-a*x+b*y,v-b*x-a*y];
 }
 const identity=[1,0,0,0];
+const sideHipRise=82;
 const simulation={enabled:true,hairStiffness:1.05,hairDamping:1,eyeJellyIntensity:0,clothIntensity:.84,
   earBounce:0,bustIntensity:0,bustSoftness:1,breathEnabled:true,breathSpeed:.91,breathAmp:.98,
   autoBlink:false,blinkInterval:3.2,ledPulse:false};
@@ -22,13 +23,22 @@ export const duration=24.5;
 // Three-quarter gait. One unit of phase is one full cycle of a single foot.
 // The virtual camera tracks the pelvis. During support, the sole moves opposite
 // the camera at the same speed. Its return arc has matching horizontal velocity.
-function stride(u,run){
-  const stance=.606-.218*run, span=174+53*run;
+function stride(u,run,span,claude){
+  const stance=.606-.218*run;
   const swing=clamp((u-stance)/(1-stance));
   const along=span*((u-ease(0,1,swing))/stance-.5);
   const push=bell(u,stance*.73,stance+.015,stance+.075,stance+.245);
   const heel=1-ease(0,.081,u)+ease(.866,1,u);
   const high=bell(swing,0,.344,.386,1);
+  if(claude){
+    // The high top's pivot is above the heel, not at the middle of the sole.
+    // Keep the contact point planted as the shoe rolls onto the toe.
+    const roll=(.092+.036*run)*heel-(.22+.19*run)*push+.047*high;
+    const px=roll<0?-120:57,py=roll<0?150:139;
+    const contact=1-ease(0,.25,swing)+ease(.82,1,swing);
+    const dx=contact*(px*(1-cos(roll))+py*sin(roll)),dy=px*sin(roll)-py*(1-cos(roll));
+    return {along:along+dx,lift:(39+44*run)*high+dy,roll,stance,swing,forward:-cos(tau*(u-.035))};
+  }
   const roll=(.126+.06*run)*heel-(.30+.265*run)*push+.075*high;
   // The heel rises around a planted toe. The next contact rocks from heel to sole.
   const rock=Math.max(-roll*98,roll*62,0);
@@ -36,7 +46,8 @@ function stride(u,run){
   return {along,lift,roll,stance,swing,forward:-cos(tau*(u-.048))};
 }
 export class Player {
-  constructor(skeleton,persona){
+  constructor(skeleton,persona,claude=false){
+    this.claude=claude;
     this.jacket=persona==='gemini'||persona==='deepseek';
     this.star=persona==='gemini';
     this.offset=persona==='gemini'?1.7:persona==='deepseek'?3.1:0;
@@ -45,7 +56,7 @@ export class Player {
     // The observatory has a low brass ledge, the hull a recessed rail.
     this.seatedAnkle=persona==='gemini'?16:persona==='deepseek'?34:31;
     this.rest=skeleton.bones;
-    this.bindings=skeleton.bindings;
+    this.bindings={...skeleton.bindings};
     this.physics=new Live2DPhysicsEngine();
     this.p=createDefaultParams();
     this.matrices={}; this.points={}; this.depth={}; this.gait={};this.travel=0;
@@ -53,7 +64,7 @@ export class Player {
     this.move=0; this.run=0; this.phase=0; this.wave=0; this.pat=0; this.fly=0;
     this.gesture=null; this.stop=null; this.flick=-10; this.gx=0; this.gy=0; this.hx=0;this.hy=0;
     this.drag=0;this.hold=false;this.swing=0;this.pull=0;this.music=0;this.bpm=0;this.beatPhase=0;this.beatRate=0;this.voice=0;this.talk=0;
-    this.desk='none';this.seatTime=0;this.booth=0;this.office=0;this.typing=0;this.review=0;this.request=false;this.tapKeys=[0,0];this.keyPose=[null,null];
+    this.lean=0;this.deskSleeves=true;this.desk='none';this.seatTime=0;this.booth=0;this.office=0;this.typing=0;this.review=0;this.request=false;this.tapKeys=[0,0];this.keyPose=[null,null];
     this.sit=0;this.perch=false;this.drowse=0;this.resting=false;this.cursor=null; this.landing=-10; this.lift=-10;
     this.blinkTimes=[1.03,3.41,5.26,7.21,7.53,10.94,14.63,16.39,19.84,22.66];
     this.step(0);
@@ -107,22 +118,27 @@ export class Player {
     const office=this.office;
     const roll=sin(this.time*1.81+(r?0:2.1));
     const key=this.keyPose[r?0:1];
-    const ex=x-sgn*blend(76+3*roll,61,office),ey=blend(772+3*roll,766,office);
-    const wx=blend((r?402:652)+sgn*4*roll,key.wx,office);
-    const wy=blend(841+2*roll+rock*4,key.wy,office);
+    const rest=ease(0,1,this.lean),prop=r&&this.deskSleeves?rest:0;
+    const ex=blend(x-sgn*blend(76+3*roll,73,office),r?355:731,rest);
+    const ey=blend(778+3*roll, r?815:804,rest);
+    const wx=blend((r?402:610)+sgn*4*roll,key.wx,office);
+    const wy=blend((r?841:856)+2*roll+rock*3,key.wy,office);
     // Lift the hand on an arc above the keys. Straight interpolation between
     // opposite forearm directions folds the sleeve flat mid-gesture.
     const swing=sin(this.time*6.8-.65),lift=reach*(2-reach);
     const elbowX=blend(ex,x-137+4*swing,reach),elbowY=blend(ey,y+57+5*swing,reach);
-    const angle=blend(atan2(wy-ey,wx-ex),-1.66+.16*swing,reach);
-    const length=blend(hypot(wx-ex,wy-ey),104,reach);
+    // Place the knuckles just beneath the cheek in moving head space.
+    const [cx,cy]=at(this.matrices.head,this.star?426:418,this.star?557:542);
+    const bend=blend(atan2(wy-ey,wx-ex),atan2(cy-ey,cx-ex),prop);
+    const angle=blend(bend,-1.66+.16*swing,reach);
+    const length=blend(blend(hypot(wx-ex,wy-ey),hypot(cx-ex,cy-ey),prop),104,reach);
     const kx=blend(oldX,elbowX,amount),ky=blend(oldY,elbowY,amount);
     const tx=blend(oldU,elbowX+cos(angle)*length,amount);
     const ty=blend(oldV,elbowY+sin(angle)*length,amount);
     const m=this.matrices[f];
     this.segment(a,ax,ay,bx,by,x,y,kx,ky);
     this.segment(b,bx,by,fx,fy,kx,ky,tx,ty);
-    const handAngle=blend(blend(-sgn*(r?.61:.54),key.angle,office),
+    const handAngle=blend(blend(blend(r?-.61:1.48,key.angle,office),-2.84,prop),
       -3.13+.35*sin(this.time*6.8-1.19),lift);
     const start=atan2(m[1],m[0]),delta=handAngle-start;
     const size=1-amount*(.035+.015*reach)*(1-office*(1-lift)),turn=start+atan2(sin(delta),cos(delta))*amount;
@@ -132,15 +148,17 @@ export class Player {
   // Two-link solve. The foot target is in world space, independent of hip sway and body rotation.
   leg(side,tx,ty,roll){
     const [a,b,f]=['thigh','knee','shoe'].map(n=>n+side);
-    const [,ax,ay]=this.rest[a],[,bx,by]=this.rest[b],[,fx,fy]=this.rest[f];
-    const m=this.matrices.hips,[x,y]=at(m,ax+(side==='R'?38:-38)*this.move,ay);
+    const [,ax,thighY]=this.rest[a],[,bx,by]=this.rest[b],[,fx,fy]=this.rest[f];
+    // The side-view hip is inside the shorts above the visible leg cut.
+    const ay=thighY-(this.claude?sideHipRise*this.move:0);
+    const m=this.matrices.hips,[x,y]=at(m,ax+(side==='R'?1:-1)*(this.claude?8:38)*this.move,ay);
     const r1=hypot(bx-ax,by-ay),r2=hypot(fx-bx,fy-by);
     const dist=clamp(hypot(tx-x,ty-y),Math.abs(r1-r2)+.01,r1+r2-.001);
     // Most knee flexion is toward the camera in this front view. Solve the actual
     // 3-D triangle and project each segment onto the image, keeping its width.
     const along=(dist*dist+r1*r1-r2*r2)/(2*dist);
     const radius=sqrt(Math.max(0,r1*r1-along*along));
-    const bend=side==='R'?1:-1, sideways=radius*blend(bend*(.14+.078*this.fly),.83+.11*this.run,this.move);
+    const bend=side==='R'?1:-1, sideways=radius*blend(bend*(.14+.078*this.fly),this.claude?.60+.13*this.run:.83+.11*this.run,this.move);
     const ux=(tx-x)/hypot(tx-x,ty-y),uy=(ty-y)/hypot(tx-x,ty-y);
     const kx=x+ux*along-uy*sideways,ky=y+uy*along+ux*sideways;
     this.depth[b]=sqrt(Math.max(0,radius*radius-sideways*sideways));
@@ -161,6 +179,8 @@ export class Player {
     // A crossed silhouette is valid in profile, but twisting to frontal here knots the legs.
     const mode=stopping && this.points.shoeL[0]-this.points.shoeR[0]<120 ? this.current : requested;
     if(this.current!==mode){
+      // After reversing at a screen edge, start with the far foot leading.
+      if(this.claude && this.move<.16 && (mode==='walk'||mode==='run'))this.phase=0;
       this.stop=null;
       if(stopping){
         const r=this.points.shoeR,l=this.points.shoeL;
@@ -202,14 +222,15 @@ export class Player {
     this.seatTime=clamp(this.seatTime+dt*(sitting ? 1/.58 : -1/.48));
     this.booth=ease(0,1,this.seatTime);
     this.office=Math.min(this.booth,smooth(this.office,+(sitting && this.desk==='work'),6));
+    this.lean=clamp(this.lean+dt*(sitting && this.desk==='listen'?1/.55:-1/.44));
     this.review=smooth(this.review,+this.request,8);
     const desk=this.booth,work=this.office,read=this.review;
     const cycleAtDesk=(t+this.offset)%9.7;
     const writing=bell(cycleAtDesk,0,.48,3.2,3.6)+bell(cycleAtDesk,4.3,4.6,7.35,7.75);
-    this.wave=smooth(this.wave,(onWave||(!onPat&&mode==='wave'))?bell(wtime,0,.61,2.65,3.37):0,14);
+    this.wave=smooth(this.wave,(onWave||(!onPat&&mode==='wave'))?bell(wtime,0,.61+.16*desk,2.65-.14*desk,3.37):0,14);
     // A small residual wave still carries the fingertips above the keycaps.
     // Wait until the hands are down, including when entering from the music room.
-    const atKeyboard=ease(.955,.995,work)*(1-ease(.003,.018,this.wave));
+    const atKeyboard=this.desk==='work'?ease(.955,.995,work)*(1-ease(.003,.018,this.wave)):0;
     this.typing=atKeyboard*writing*(this.request?0:1-read);
     this.sit=smooth(this.sit,+this.perch,5);
     this.drowse=smooth(this.drowse,+this.resting,4);
@@ -225,6 +246,10 @@ export class Player {
     this.move=smooth(this.move,Number(mode==='walk'||mode==='run'),6.5);
     this.run=smooth(this.run,Number(mode==='run'),6);
     const wave=this.wave,pat=this.pat,fly=this.fly,walk=this.move,run=this.run;
+    // Three independent poses on the same neck. Lead with the eyes and
+    // recover the frontal pose after the weight is back over the heels.
+    this.side=this.claude && walk>(this.stop ? .31 : .53);
+    this.headPose=!this.claude||walk<.16?'front':walk<(this.stop ? .53 : .71)?'turn':'stride';
     const pre=mode==='fly'?bell(local,0,.25,.28,.55):0;
     const land=bell(t-this.landing,.23,.43,.45,.86);
     const wingPower=mode==='fly'?ease(.04,.5,local):fly;
@@ -233,9 +258,10 @@ export class Player {
     if(walk>.001)this.phase+=dt*(.815+.55*run)*tau;
     else this.phase=0;
     const phase=this.phase, pace=sin(phase-.17);
-    const u=phase/tau%1;
-    const left=stride(u,run),right=stride((u+.5)%1,run);
-    this.travel+=dt*walk*(174+53*run)*(.815+.55*run)/left.stance;
+    const u=(phase/tau+(this.claude ? .5 : 0))%1;
+    const span=this.claude?216+61*run:174+53*run;
+    const left=stride(u,run,span,this.claude),right=stride((u+.5)%1,run,span,this.claude);
+    this.travel+=dt*walk*span*(.815+.55*run)/left.stance;
     this.gait={phase:u,walk,run,travel:this.travel,stance:left.stance};
     const beat=4.1*t,flap=12.3*t;
     const mood=t+this.offset;
@@ -273,17 +299,18 @@ export class Player {
     const up=fly*(161+18*sin(beat-.5)+5*sin(flap-.6));
     // A short compression after heel strike, then the pelvis vaults over the planted leg.
     const load=.5+.5*cos(phase*2-.82);
-    const jump=run*18*(1-load);
-    const y=2+2.4*breath+pre*32+land*26+walk*(4+17*load+run*(6+13*load))-jump-up+pat*11+15*bounce+4*loadBeat+70*seat+25*sleep;
+    const jump=run*(this.claude?13:18)*(1-load);
+    const y=2+2.4*breath+pre*32+land*26+walk*(this.claude?2+11*load+run*(5+12*load):4+17*load+run*(6+13*load))-jump-up+pat*11+15*bounce+4*loadBeat+70*seat+25*sleep;
     this.ground={x,up:up+jump};
     const hipAngle=.016*walk*pace+.009*sin(t*1.25)+.021*fly*sin(beat);
     this.bone('hips',hipAngle+.052*sway,x+17*sway,y);
-    this.bone('chest',-.013*sin(t*1.25)-.04*wave-.06*bounce-.013*rock-.06*seat+.046*desk+walk*(.041+.052*run-.021*pace)+.035*fly*sin(beat-.54),
+    this.bone('chest',-.013*sin(t*1.25)-.04*wave-.06*bounce-.013*rock-.06*seat+.046*desk+walk*(this.claude?.024+.049*run-.014*pace:.041+.052*run-.021*pace)+.035*fly*sin(beat-.54),
       -9*walk,-7*breath+3*pat);
     this.bone('neck',.029*this.hx+.018*pat,5*this.hx,1+5*this.hy+4*pat);
-    this.bone('head',.054*this.hx+this.tilt*sin(mood*2.05)+.117*wave-.127*pat+.125*wink+.092*shake+.016*nod+.015*rock+.117*sleep-.05*sway+walk*(-.012-.034*run+.009*sin(phase-.53))
+    this.bone('head',-.102*ease(0,1,this.lean)*(1-wave)+.054*this.hx+this.tilt*sin(mood*2.05)+.117*wave-.127*pat+.125*wink+.092*shake+.016*nod+.015*rock+.117*sleep-.05*sway+walk*(this.claude?.015-.023*run+.009*sin(phase*2-.85):-.012-.034*run+.009*sin(phase-.53))
       +.024*fly*sin(beat-.9),2*this.hx+5*shake,3*this.hy+8.5*nod+work*(6*writing+2.4*sin(t*3.1)-read*13)+11*sleep+2*pat*sin(7*t)+3.4*run*cos(2*phase-.6));
-    this.bone('curl',.25*shake+.15*phys.ParamAhoge+.045*sin(3.35*t)+.062*walk*sin(2*phase-.94)+.095*fly*sin(beat-1));
+    const forelock=.25*shake+.15*phys.ParamAhoge+.045*sin(3.35*t)+.062*walk*sin(2*phase-.94)+.095*fly*sin(beat-1);
+    this.bone('curl',forelock*(this.claude?.17:1));
     this.bone('jaw',0,0,1.4*this.smile);
     this.bone('gaze',0,6.8*this.gx,4.4*this.gy);
     this.bone('charm',.48*jingle+.08*sin(2.3*t)+walk*(-.18+.15*sin(phase-1))+.15*fly*sin(beat-.79)+phys.ParamRibbonSway*.12);
@@ -306,7 +333,9 @@ export class Player {
       // sagittal shoulder rotation. The near arm passes over the pouch.
       const loose=.018+.031*sin(2*t+.35*opp)+.019*breath;
       const relaxed=sign*(loose+.35*drag+.16*bounce+.022*loadBeat+.017*sign*after+.17*seat+fly*(.61+.111*sin(beat-.7+opp))+pat*.17+pre*.15+land*.11);
-      const arm=blend(relaxed,(r?-.36:.215)-.091-.16*run+forward*(.37+.27*run),walk);
+      const swing=this.claude?(r?-.39:.358)-.23*run+forward*(.332+.22*run)
+        :(r?-.36:.215)-.091-.16*run+forward*(.37+.27*run);
+      const arm=blend(relaxed,swing,walk);
       // Bend at the elbow rather than sliding the hand across the tabletop.
       const keyPhase=23*t+1.14*sin(4.5*t)+opp;
       const beatKey=.5+.5*cos(keyPhase);
@@ -317,17 +346,18 @@ export class Player {
       const upper=blend(arm,resting+sign*(.12*work+.05*strike),desk);
       const raise=this.jacket?.855:1.055;
       this.bone('shoulder'+side,blend(upper,raise+.074*sin(t*6.8),reach),
-        walk*((r?13:-29)-12*forward),walk*(r?-6:-4));
+        walk*(this.claude?(r?-10:7)-10*forward:(r?13:-29)-12*forward),walk*(this.claude?(r?10:23):(r?-6:-4)));
       const elbow=blend(sign*(.02+.033*sin(t*2.37+.2*opp)+.08*fly),
-        .27+.112*forward+run*(.58+.14*forward),walk);
+        this.claude?.18+.048*forward+run*(.65+.058*forward):.27+.112*forward+run*(.58+.14*forward),walk);
       this.bone('elbow'+side,blend(blend(elbow,-sign*((r?1.21:1.08)+.36*work-.095*strike+.033*sin(t*2+opp)),desk),(this.jacket?1.82:1.61)+.193*sin(t*6.8-.65),ease(.10,.98,reach)));
       this.bone('wrist'+side,sign*(.032*sin(2.39*t)+.12*fly*sin(beat-1.62))
-        +sign*desk*(1-reach)*(.11-.12*strike+.05*nod)+walk*(-.07+.14*sin(phase+opp-.64))+reach*(.19+.285*sin(t*6.8-1.19)));
+        +sign*desk*(1-reach)*(.11-.12*strike+.05*nod)+walk*(this.claude?-.085-.15*forward-run*(.17+.21*forward):-.07+.14*sin(phase+opp-.64))+reach*(.19+.285*sin(t*6.8-1.19)));
       if(desk>.001)this.seatedArm(side,desk,rock,reach);
       const [,fx,fy]=this.rest['shoe'+side];
       const kick=.5+.5*sin(beat-1.22+opp);
-      let tx=blend(fx,(r?510:549)+along,walk)+fly*(x-sign*(23+kick*24));
-      let ty=fy-walk*(lift+(r?16:0))-up-fly*(13+33*kick);
+      const track=this.claude?(r?512:559):(r?510:549);
+      let tx=blend(fx,track+along,walk)+fly*(x-sign*(23+kick*24));
+      let ty=fy-walk*(lift+(r?(this.claude?25:16):0))-up-fly*(13+33*kick);
       let ankle=sign*fly*(.13+.19*kick)+walk*roll;
       if(this.stop){
         const [lastX,lastY]=this.stop[side];
@@ -352,21 +382,62 @@ export class Player {
       tx+=desk*(sign*7+5*sin(t*1.43+opp));ty+=desk*(this.seatedAnkle-9-3*cos(t*1.7+opp))-12*swingFoot;
       ankle+=desk*(-sign*.12+.05*sin(2.15*t+opp))+.11*swingFoot;
       this.leg(side,tx,ty,ankle);
-      this.points['toe'+side]=at(this.matrices['shoe'+side],r?347:blend(682,549,walk),1330);
+      this.points['toe'+side]=this.claude?
+        at(this.matrices['shoe'+side],fx+(this.side?-120:r?-85:85),fy+150):
+        at(this.matrices['shoe'+side],r?347:blend(682,549,walk),1330);
       this.points['wingTip'+side]=at(this.matrices['fan'+side],r?196:908,r?704:691);
       const [,wristX,wristY]=this.rest['wrist'+side],wrist=this.matrices['wrist'+side];
       const key=this.keyPose[r?0:1];
-      if(this.booth>.5&&reach<.18){
+      if(this.handPose(side)==='keys'){
         const u=sign*blend(25.5,1.6,key.middle),v=blend(64.5,60,key.middle)+key.bend;
         this.points['hand'+side]=at(wrist,wristX,wristY+38);
         this.points['tip'+side]=at(wrist,wristX+u,wristY+v);
       }else{
-        this.points['hand'+side]=at(wrist,wristX+(r?-12:-3),wristY+78);
+        const spread=1-desk*(1-ease(.18,.6,reach));
+        this.points['hand'+side]=at(wrist,wristX+(r?-12:-3)*spread,wristY+blend(37,78,spread));
         delete this.points['tip'+side]
       }
     }
     if(local>.72)this.stop=null;
     this.points.tailTip=at(this.matrices.tail3,972,654);
+  }
+  seatedSleeve(part,side,front){
+    const {basePositions:src,deformedPositions:dst}=part;
+    const [,ax,ay]=this.rest['shoulder'+side],[,wx,wy]=this.rest['wrist'+side];
+    const [sx,sy]=this.points['shoulder'+side],[ex,ey]=this.points['elbow'+side];
+    const [tx,ty]=this.points['wrist'+side],m=this.matrices['wrist'+side];
+    if(front){
+      // Clamp the ribbed section to the wrist. Only the padded cloth shortens
+      // when the elbow moves towards the viewer. Its rounded end covers the joint.
+      const axis=atan2(ey-ty,ex-tx),l=hypot(ex-tx,ey-ty);
+      const turn=atan2(-m[0],m[1])-axis;
+      const cuff=.52*atan2(sin(turn),cos(turn));
+      for(let i=0;i<src.length;i+=2){
+        const x=(src[i]-wx)*(side==='R'?1:-1),y=src[i+1]-wy;
+        const a=axis+cuff*(1-ease(34,157,y));
+        const v=y<=43?y:43+(y-43)*(l+11)/178;
+        dst[i]=tx+(v-5)*cos(a)+x*sin(a);
+        dst[i+1]=ty+(v-5)*sin(a)-x*cos(a)
+      }
+    }else{
+      // Keep the shoulder behind the elbow. A folded arm must not reverse
+      // the order of mesh rows or fold the printed scales onto themselves.
+      const u=atan2(wy-ay,wx-ax),v=atan2(ey-sy,ex-sx);
+      const len=hypot(wx-ax,wy-ay),out=hypot(ex-sx,ey-sy)+32;
+      for(let i=0;i<src.length;i+=2){
+        const x=src[i]-ax,y=src[i+1]-ay,t=x*cos(u)+y*sin(u);
+        const f=t/len,h=t<0?t:out*f*(1+.73*(1-f));
+        const w=(x*sin(u)-y*cos(u))*(1-.26*ease(80,204,t));
+        dst[i]=sx+h*cos(v)+w*sin(v);
+        dst[i+1]=sy+h*sin(v)-w*cos(v)
+      }
+    }
+    part.bufferDirty=true
+  }
+  handPose(side){
+    if(this.booth<=.5||side==='R'&&this.wave>=.18)return 'free';
+    if(this.desk==='work'&&this.office>.50&&(side==='L'||this.lean<.32))return 'keys';
+    return 'listen'
   }
   // One rest mesh per layer. Each strip blends adjacent bones in bind space.
   skin(part){
@@ -379,24 +450,56 @@ export class Player {
     // Turn the wrist edge-on while the fingers unfurl. Only one silhouette at a time.
     const open=ease(.515,.88,this.wave);
     const keys=id.endsWith('_keys'),r=id.startsWith('hand_R');
-    const atKeys=this.booth>.5&&(!r||this.wave<.18);
+    const pose=this.handPose(r?'R':'L'),seated=this.deskSleeves&&this.booth>.5;
     let opacity=1;
-    if(id==='shoe_L')opacity=Number(this.move<.39);
-    if(id==='shoe_L_stride'||id==='shoe_L_lining')opacity=Number(this.move>=.39);
-    if(id==='hand_R')opacity=Number(!atKeys&&open===0);
-    if(id==='hand_L')opacity=Number(!atKeys);
-    if(keys)opacity=Number(atKeys);
+    const profileShoe=this.claude?this.side:this.move>=.39;
+    if(id==='shoe_L')opacity=Number(!profileShoe);
+    if(id==='shoe_L_stride'||id==='shoe_L_lining')opacity=Number(profileShoe);
+    if(id==='hand_R')opacity=Number(pose==='free'&&open===0);
+    if(id==='hand_L')opacity=Number(pose==='free');
+    if(keys)opacity=Number(pose==='keys');
+    if(id.endsWith('_listen'))opacity=Number(pose==='listen');
+    if(id.startsWith('cuff_')&&seated)opacity=0;
+    if(id.startsWith('forearm_'))opacity=Number(seated);
     if(palm)opacity=Number(open>0);
     if(id==='mouth_line')opacity=1-ease(.09,.31,this.smile);
     if(mouth)opacity=ease(.09,.31,this.smile);
     if(lid||id.endsWith('_iris'))opacity=1-ease(.83,.99,shut);
     if(id.endsWith('_closed'))opacity=ease(.78,.98,shut);
+    if(this.claude){
+      if(id==='head_turn')opacity=+(this.headPose==='turn');
+      else if(id==='head_stride')opacity=+(this.headPose==='stride');
+      else if(id==='eye_stride_blink')opacity=+(this.headPose==='stride')*ease(.64,.86,this.shut);
+      else if(id==='eye_stride_open')opacity=+(this.headPose==='stride')*(1-ease(.64,.86,this.shut));
+      else if(id==='mouth_stride_talk')opacity=+(this.headPose==='stride'&&this.smile>.19);
+      else if(/^(head_|hair_|eye_|mouth_)/.test(id)&&this.headPose!=='front')opacity=0;
+      else if(id.endsWith('_stride')||id==='shoe_R_back')opacity=+this.side;
+      else if(this.side&&/^(shoe_R$|shoe_R_lining|wing_|tail|bead_|lace_|hoodie|pendant|shorts|neck)/.test(id))opacity=0;
+    }
     part.liveOpacity=opacity;
     part.needsDeform=false;
     if(!opacity)return;
+    if(seated&&(id.startsWith('arm_')||id.startsWith('forearm_'))){
+      this.seatedSleeve(part,id.split('_')[1],id.startsWith('forearm_'));
+      return
+    }
     // A knitted cuff keeps its depth as the arm points toward the viewer.
     // Turn the last few centimetres of sleeve with the cuff, not the palm.
     const band=id.startsWith('cuff_'),sleeve=id.startsWith('arm_');
+    let cuff;
+    if(id==='shorts_R_stride'||id==='shorts_L_stride'){
+      const side=id[7],far=side==='R';
+      const [hx,hy]=this.points['thigh'+side],[kx,ky]=this.points['knee'+side];
+      const length=hypot(kx-hx,ky-hy);
+      // Measured centres and tangent angles of the painted leg openings.
+      const [cx,cy,slope]=far?[434,1007,5/48]:[585,1016,-8/48];
+      const [,ax,ay]=this.rest['thigh'+side],[,bx,by]=this.rest['knee'+side];
+      const span=by-ay+sideHipRise;
+      const scale=length/hypot(bx-ax,span);
+      const angle=atan2(hx-kx,ky-hy)-atan2(slope*scale,1);
+      const t=1-(by-cy)/span;
+      cuff={cx,cy,tx:blend(hx,kx,t),ty:blend(hy,ky,t),u:cos(angle),v:sin(angle),length:scale}
+    }
     let hem;
     if((band||sleeve)&&this.booth>.001){
       const side=id.split('_')[1],b='elbow'+side,f='wrist'+side;
@@ -411,9 +514,13 @@ export class Player {
     }
     for(let i=0;i<src.length;i+=2){
       let x=src[i],y=src[i+1];
+      if(id==='eye_stride_open'){
+        const center=x<421?390:383;
+        y=blend(y,center,.93*this.shut)
+      }
       if(lid){
         const [,cx,cy]=this.rest['eye'+(isRight?'R':'L')];
-        const line=this.star?cy+16-(x-cx)*.12:(isRight?442:405)-(x-(isRight?438:578))*(isRight?.04:.24);
+        const line=this.claude?cy+13+(isRight?1:-1)*(x-cx)*.08:this.star?cy+16-(x-cx)*.12:(isRight?442:405)-(x-(isRight?438:578))*(isRight?.04:.24);
         const k=lash?1-.32*shut:1-.98*shut;
         const center=lash?(this.star?cy-21:(isRight?408:371)):line;
         y=blend(center,line,shut)+(y-center)*k;
@@ -441,6 +548,20 @@ export class Player {
           px=blend(px,n[0]*x+(n[4]??-n[1])*y+n[2],a);
           py=blend(py,n[1]*x+(n[5]??n[0])*y+n[3],a);
         }
+      }
+      if(this.claude && id.endsWith('_sock')){
+        // Keep the knitted sock tucked inside the collar during heel lift.
+        const boot=at(this.matrices['shoe'+id[4]],x,y);
+        const tucked=ease(1098,1190,y)*.85;
+        px=blend(px,boot[0],tucked);py=blend(py,boot[1],tucked)
+      }
+      if(cuff){
+        const {cx,cy,tx,ty,u,v,length}=cuff,dx=x-cx,dy=(y-cy)*length;
+        // The waist follows the pelvis. The cuff is a rigid cross section
+        // of this thigh. It never mixes with the opposite thigh.
+        const w=ease(836,963,y);
+        px=blend(px,tx+dx*u-dy*v,w);
+        py=blend(py,ty+dx*v+dy*u,w)
       }
       if(hem){
         const {wx,wy,u,v,a,s,tx,ty}=hem,dx=x-wx,dy=y-wy;

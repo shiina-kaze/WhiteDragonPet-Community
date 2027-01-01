@@ -4,18 +4,20 @@ cd "$0:A:h/.."
 out="$PWD/验收/桌面伙伴"
 d=$(mktemp -d)
 trap 'rm -rf -- "$d"' EXIT
-for name in dragon gemini deepseek; do
- "$out/小白龙.app/Contents/MacOS/Dragon" --capture "$d/walk-$name" motion "$name" > "$d/qa-$name.log" &
- if [[ "$name" = dragon ]]; then a=$!; elif [[ "$name" = deepseek ]]; then b=$!; else c=$!; fi
+jobsToWait=()
+for name in dragon gemini deepseek claude; do
+ "$out/桌伴小屋.app/Contents/MacOS/Dragon" --capture "$d/walk-$name" motion "$name" > "$d/qa-$name.log" &
+ jobsToWait+=($!)
 done
-wait $a; wait $b; wait $c
+for job in "${jobsToWait[@]}"; do wait "$job"; done
 cat "$d"/qa-*.log
+node 分层骨骼/check-hem.mjs "$d/walk-claude/trace.json" "$out/伙伴/claude"
 node --input-type=module - "$d" "$out" <<'JS'
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 const results={};
-for(const id of ['dragon','gemini','deepseek']){
+for(const id of ['dragon','gemini','deepseek','claude']){
   const f=JSON.parse(fs.readFileSync(path.join(process.argv[2],'walk-'+id,'trace.json')));
   assert.equal(f.length,360);
   for(const [i,v] of f.entries()){
@@ -45,8 +47,8 @@ for(const id of ['dragon','gemini','deepseek']){
 console.log(results);
 fs.writeFileSync(path.join(process.argv[3],'动作衔接检查.json'),JSON.stringify(results,null,2)+'\n')
 JS
-movie="$out/三人·走跑落座与挥手.mp4"
-ffmpeg -v error -y -framerate 30 -i "$d/walk-dragon/%04d.png" -framerate 30 -i "$d/walk-gemini/%04d.png" -framerate 30 -i "$d/walk-deepseek/%04d.png" \
- -filter_complex '[0:v]crop=1080:1080:0:60,scale=560:560:flags=lanczos[a];[1:v]crop=1080:1080:0:60,scale=560:560:flags=lanczos[b];[2:v]crop=1080:1080:0:60,scale=560:560:flags=lanczos[c];[a][b][c]hstack=inputs=3[out]' \
+movie="$out/四人·走跑落座与挥手.mp4"
+ffmpeg -v error -y -framerate 30 -i "$d/walk-dragon/%04d.png" -framerate 30 -i "$d/walk-gemini/%04d.png" -framerate 30 -i "$d/walk-deepseek/%04d.png" -framerate 30 -i "$d/walk-claude/%04d.png" \
+ -filter_complex '[0:v]crop=1080:1080:0:60,scale=560:560:flags=lanczos[a];[1:v]crop=1080:1080:0:60,scale=560:560:flags=lanczos[b];[2:v]crop=1080:1080:0:60,scale=560:560:flags=lanczos[c];[3:v]crop=1080:1080:0:60,scale=560:560:flags=lanczos[d];[a][b][c][d]xstack=inputs=4:layout=0_0|560_0|0_560|560_560[out]' \
  -map '[out]' -frames:v 360 -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart "$movie"
 ffmpeg -v error -xerror -i "$movie" -f null -

@@ -146,7 +146,9 @@ export class Room {
     top.drawImage(this.back,0,550,1000,255,0,0,1000,255);
     top.clearRect(0,0,1000,13);top.clearRect(0,216,1000,39);
     ctx.clearRect(0,563,1000,203);
-    for(const x of [421,579])shadow(top,x,60,80);
+    // In the listening room the right elbow rests behind the flat left hand.
+    const support=canvas(1000,255),contactShade=style(support.getContext('2d'));
+    shadow(contactShade,410,51,63);shadow(contactShade,551,67,93);
     // A raised hand passes in front of the monitor and turntable.
     const device=work=>{
       const layer=canvas(420,372),c=style(layer.getContext('2d'));
@@ -162,7 +164,8 @@ export class Room {
     const pressed=canvas(54,39),key=pressed.getContext('2d');
     key.scale(3,3);box(key,1,2,16,10,2,'#f0b275',edge,2);
     const contact=pressed.toDataURL();
-    for(const [id,src,w,h] of [['desk',surface.toDataURL(),1000,255],['deskKeys',keyboard(),1000,255],
+    for(const [id,src,w,h] of [['desk',surface.toDataURL(),1000,255],
+      ['deskSupport',support.toDataURL(),1000,255],['deskKeys',keyboard(),1000,255],
       ['deskFingerR',contact,18,13],['deskFingerL',contact,18,13],
       ['deskPC',device(true),382,338],['deskLP',device(false),382,338]]){
       rig.parts.push({...rig.parts[0],id,name:id,group:'body',zIndex:100,opacity:1,src,
@@ -191,6 +194,7 @@ export class Room {
     const id=part.meta.id,work=this.data.kind==='work';
     let x=0,y=(id==='deskPC'||id==='deskLP')?320:550;
     part.liveOpacity=id==='deskKeys'?(work?this.p.office:0):id==='deskPC'&&!work||id==='deskLP'&&work?0:k;
+    if(id==='deskSupport')part.liveOpacity=work?0:k;
     if(k<.002){part.liveOpacity=0;return}
     if(id==='deskFingerR'||id==='deskFingerL'){
       const i=id==='deskFingerR'?0:1;

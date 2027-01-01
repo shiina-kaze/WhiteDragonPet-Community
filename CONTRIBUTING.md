@@ -1,26 +1,20 @@
-# 制作、导入与分享伙伴
+# 导入、更新和分享角色
 
-## 先试一个 ZIP
+## 第一次添加
 
-打开 [2.4.0 下载页](https://github.com/shiina-kaze/WhiteDragonPet-Community/releases/tag/v2.4.0)。Mac 应用用 DMG 安装。示例角色下载 paper-crane.zip 后原样保留。在「通讯录 → 导入」选择 ZIP，核对作者、版本与人设，点「添加伙伴」。点头像聊天，点齿轮选工作站和接口。示例纸鸢沿用龙帽原画，展示另一套房间和性格。
+在[发行页](https://github.com/shiina-kaze/WhiteDragonPet/releases/tag/v2.5.0)下载 paper-crane.zip，保留压缩文件。在「通讯录 → 导入」选中它，核对作者、版本与人设，点「添加伙伴」。点头像聊天，点齿轮选工作站和对话服务。示例纸鸢沿用龙帽原画，展示独立的台词和房间。
 
-## 用 Skill 建立工程
+![成功添加纸鸢后的通讯录](docs/import.png)
 
-把 layered-pet-rig.zip 解压，将里面的 layered-pet-rig 文件夹放入 ~/.codex/skills。使用 Python 3.10 或更新版本。新开 Codex 对话，例如输入下面的请求。
+## 做一个新伙伴
 
-> 用 $layered-pet-rig 把我提供的立绘做成桌面伙伴。名字叫小雨，ID 是 rain-bird。先为他设计自己的问候和 31 组台词，再拆层、标定、配房间。检查挥手、手腕袖口、打字、听歌、转身和脚底。交付工程、角色 ZIP 及离线 HTML，先保留在本地。
+按 [角色制作指南](docs/角色制作.md) 安装完整的 layered-pet-rig。先用图像模型画全身稿，确认具体版本后再拆层绑骨。导出前对照 [动作验收表](skills/layered-pet-rig/references/acceptance.md) 检查起步、膝盖、袖口、触碰和坐姿。
 
-也可以直接使用命令。init 后按 [Skill](skills/layered-pet-rig/SKILL.md) 修改人设、纹理、配方和房间，再执行 pack。
+## 更新与排错
 
-~~~sh
-SKILL="$HOME/.codex/skills/layered-pet-rig"
-python3 "$SKILL/scripts/pet.py" init yu --id rain-bird --name 小雨 --author 你的署名
-python3 "$SKILL/scripts/pet.py" pack yu rain-bird.zip
-python3 "$SKILL/scripts/pet.py" check rain-bird.zip
-python3 "$SKILL/scripts/pet.py" preview rain-bird.zip rain-bird.html
-~~~
-
-用浏览器离线打开 HTML 检查动作。用 Mac 应用实际导入一次，检查头像、点按及工作站。包内含 manifest.json、rig.json、skeleton.json、头像、背景、设备图和 42 张分层 PNG。每个角色一个固定 ID，版本号形如 1.0.0。添加新版前，先把旧角色导出留底并移除。重新导入同 ID 可继续用本机记录。
+- 导入时选择角色 ZIP。压缩包根目录有 manifest.json、rig.json、skeleton.json、头像、房间、设备图和 parts 下 42 张 PNG。完整工程、Skill 或离线 HTML 请另存。
+- 如果提示同名或 ID 已存在，先核对旧角色。更新时，先用「… → 导出角色包」留底，给新包沿用 ID、提高版本号，再移除旧自制角色并重新导入。原 ID 关联的聊天和设置继续保留。
+- 角色 ZIP 及展开后的内容各不超过 32 MiB，每张 PNG 不超过 8 MiB，每份 JSON 不超过 256 KiB。投稿前先实际导入一次，附正常站姿和一段步态或坐姿预览。
 
 ## 分享作品
 

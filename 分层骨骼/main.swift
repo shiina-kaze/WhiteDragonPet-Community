@@ -170,8 +170,8 @@ final class Surface: NSView {
             panel.alphaValue = 0
         } else if role == .dragon {
             tray = NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
-            tray.button?.image = NSImage(systemSymbolName:"pawprint.fill",accessibilityDescription:"小白龙")
-            tray.button?.toolTip = "小白龙 · 双击聊天，右键切换动作"
+            tray.button?.image = NSImage(systemSymbolName:"pawprint.fill",accessibilityDescription:"桌伴小屋")
+            tray.button?.toolTip = "桌伴小屋 · 双击聊天，右键切换动作"
             tray?.menu = menu()
         }
         if onDesktop || testing || recording {panel.orderFrontRegardless()}
@@ -194,7 +194,7 @@ final class Surface: NSView {
             return
         }
         let alert = NSAlert()
-        alert.messageText = "小白龙载入失败"
+        alert.messageText = "桌伴小屋载入失败"
         alert.informativeText = reason
         alert.runModal()
         NSApp.terminate(nil)

@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h}/.."
-app="验收/桌面伙伴/小白龙.app"
+app="验收/桌面伙伴/桌伴小屋.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 for name in stage.js gemini.js deepseek.js Portrait.png gemini.png deepseek.png; do
     old="$app/Contents/Resources/$name"
@@ -10,6 +10,7 @@ done
 if [[ ${1:-} != --player ]]; then
     node 分层骨骼/layers.mjs
     node 分层骨骼/partners.mjs
+    node 分层骨骼/claude.mjs
 fi
 node 分层骨骼/bundle.mjs
 python3 -B 分层骨骼/packs.py

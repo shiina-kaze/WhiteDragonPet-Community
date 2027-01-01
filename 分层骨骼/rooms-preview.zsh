@@ -7,11 +7,12 @@ case "$id" in
   dragon) name=小白龙 ;;
   gemini) name=小基米 ;;
   deepseek) name=小肥鱼 ;;
+  claude) name=小克 ;;
   *) exit 2 ;;
 esac
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-"$out/小白龙.app/Contents/MacOS/Dragon" --capture "$work" rooms "$id"
+"$out/桌伴小屋.app/Contents/MacOS/Dragon" --capture "$work" rooms "$id"
 movie="$out/$name·听音室与办公桌.mp4"
 node --input-type=module - "$work/trace.json" "$out/$name·坐姿检查.json" <<'JS'
 import fs from 'node:fs';
@@ -19,11 +20,15 @@ import assert from 'node:assert/strict';
 const a=JSON.parse(fs.readFileSync(process.argv[2]));
 const maxMouth=Math.max(...a.map(f=>f.smile));
 assert.equal(a.length,450);assert.equal(maxMouth,0);
-assert(a.slice(0,225).every(f=>f.room==='listen'));
+assert(a.slice(0,225).every(f=>f.room==='listen'&&f.keys.every(k=>k===0)));
+const resting=a.slice(30,225);
+assert(resting.every(f=>f.hands.every(h=>h==='listen')&&!f.points.tipR&&!f.points.tipL));
+assert(resting.every(f=>f.points.handR[1]<f.points.elbowR[1]-120&&f.points.handL[1]>f.points.elbowL[1]));
+assert(a.slice(255).every(f=>f.hands.every(h=>h==='keys')));
 assert(a.slice(225).every(f=>f.room==='work'));
 assert(a.slice(387).every(f=>f.request&&f.keys.every(k=>k===0)));
 const range=xs=>[Math.min(...xs),Math.max(...xs)];
-const checks={frames:a.length,fps:30,maxMouth,deskAt:7.5,reviewAt:12.9};
+const checks={frames:a.length,fps:30,maxMouth,deskAt:7.5,reviewAt:12.9,restingFrames:resting.length};
 for(const [i,side] of ['R','L'].entries()){
   const writing=a.slice(255,387),hands=writing.map(f=>f.points['hand'+side]);
   const x=range(hands.map(([x])=>521.5+(x-561)*.76/1.402)),y=range(hands.map(([,y])=>511.5+(y-701)*.76/1.402));

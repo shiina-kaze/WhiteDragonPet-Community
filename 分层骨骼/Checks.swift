@@ -197,16 +197,41 @@ extension Dragon {
             guard guest.model.options.memory==role.name,model.options.memory=="我喜欢蓝色" else{throw Problem("伙伴记忆串用")}
 
         }
+        // Exercise each built-in avatar, including a paused record and the
+        // return from a wave, before checking the three-person handoff.
+        for pet in roster {
+            chooseScene(.listen,person:pet)
+            try await pet.pose(pet.role.name+"·托腮","dragon.music(0);dragon.sample(1.8)")
+            let hands=try await pet.web.evaluateJavaScript("""
+            (()=>{
+              const d=dragon, p=d.status.points;
+              const hits=['handR','handL'].map(key=>{
+                const [x,y]=p[key],k=innerHeight*.76/1402;
+                return d.pickAt(innerWidth*.5215+(x-561)*k,innerHeight*.5115+(y-701)*k);
+              });
+              return d.status.hands.concat(hits);
+            })()
+            """) as? [String]
+            guard hands==["listen","listen","hand","hand"] else{throw Problem(pet.role.name+"听歌手型或触碰异常")}
+            try await pet.pose(pet.role.name+"·听歌挥手","dragon.react('wave');dragon.sample(1.2)")
+            _=try await pet.web.evaluateJavaScript("dragon.probeStep(2.8)")
+            chooseScene(.work,person:pet)
+            try await pet.pose(pet.role.name+"·按键","dragon.sample(1.3)")
+            guard try await pet.web.evaluateJavaScript("dragon.status.hands") as? [String]==["keys","keys"] else{throw Problem(pet.role.name+"办公手型异常")}
+        }
+        chooseScene(.none)
+        setVisible(companions[.claude]!,false)
         try await checkDeskHandoff()
         try await checkWorkstations()
+        setVisible(companions[.claude]!,true)
         if CommandLine.arguments.count>3 {try await checkPack(URL(fileURLWithPath:CommandLine.arguments[3]))}
         for member in companions.values {member.dispose()}
         companions.removeAll()
-        print("PASS 3 rigs, independent API profiles, chat and preference memory")
+        print("PASS 4 rigs, independent API profiles, chat and preference memory")
     }
     func checkDeskHandoff() async throws {
         let gem=companions[.gemini]!,sea=companions[.deepseek]!
-        for mask in 0...7 {
+        for mask in 0..<(1 << Persona.allCases.count) {
             let available=Persona.allCases.enumerated().filter{(1 << $0.offset) & mask != 0}.map(\.element)
             for music in [true,false] {for work in [true,false] {for main in [Desk.work,.listen,.none] {
                 let jobs=DeskPlan.make(available:available,work:work ? [.codex]:[],owners:[:],music:music,preferred:main,lead:available.last).scenes
@@ -217,7 +242,7 @@ extension Dragon {
                 }
             }}}
         }
-        print("PASS 96 assignment combinations")
+        print("PASS 192 assignment combinations")
         showContacts()
         model.busy=true
         track(true,"暮色唱片店","桌面伙伴",106,nil,announce:false,album:"窗边的晚风",year:2026,number:2,total:8,duration:245)
@@ -289,7 +314,7 @@ extension Dragon {
         gem.openChat()
         guard directory.contact == .gemini,!gem.onDesktop else{throw Problem("隐藏后无法聊天")}
         chooseScene(.none)
-        for member in roster {setVisible(member,true)}
+        for member in roster where member.role != .claude {setVisible(member,true)}
         guard assignedWork===self,assignedMusic===gem else{throw Problem("恢复自动分工失败")}
         model.busy=false;coordinate()
         guard assignedWork==nil,assignedMusic===self,!needsDutyCard else{throw Problem("任务结束未收起")}
@@ -364,8 +389,8 @@ extension Dragon {
         guard guest.ready,guest.onDesktop,guest.model.root != model.root,guest.model.options.current.scope != model.options.current.scope else{throw Problem("角色导入失败")}
         let crew=roster
         for event in CharacterCard.events {
-            let lines=crew.prefix(3).map{$0.role.card.lines[event]![0]}
-            guard Set(lines).count==3 else{throw Problem("角色示例台词重复 "+event)}
+            let lines=crew.filter{!$0.role.imported}.map{$0.role.card.lines[event]![0]}
+            guard Set(lines).count==4 else{throw Problem("角色示例台词重复 "+event)}
         }
         guest.output=output
         guest.model.input="记住：角色隔离";guest.model.ask()
@@ -395,8 +420,8 @@ extension Dragon {
         setVisible(restored,true);detach(role)
         try FileManager.default.removeItem(at:saved)
         try FileManager.default.removeItem(at:exported)
-        guard roster.count==3 else{throw Problem("移除角色后列表异常")}
-        print("PASS 4th role, all personal lines, import, duplicate refusal, travel, chat isolation, both desks, byte-identical export, reload and remove")
+        guard roster.count==4 else{throw Problem("移除角色后列表异常")}
+        print("PASS 5th role, all personal lines, import, duplicate refusal, travel, chat isolation, both desks, byte-identical export, reload and remove")
     }
     func checkJobs() throws{
         let task=CodexTurn(thread:"1",turn:"A",state:"inProgress",end:0)

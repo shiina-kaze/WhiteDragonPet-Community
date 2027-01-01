@@ -164,7 +164,7 @@ extension Dragon {
                 nextScene=now
             } else {
                 model.options.screen=false
-                model.notice="请在系统设置的「隐私与安全性 → 屏幕与系统录音」中允许小白龙，再重新开启。"
+                model.notice="请在系统设置的「隐私与安全性 → 屏幕与系统录音」中允许桌伴小屋，再重新开启。"
             }
         }
         tray?.menu=menu()

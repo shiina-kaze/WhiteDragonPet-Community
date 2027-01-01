@@ -3,11 +3,11 @@ from pathlib import Path
 import shutil,sys,tempfile
 here = Path(__file__).resolve().parent
 out = here.parent / "验收/桌面伙伴"
-assets = out / "小白龙.app/Contents/Resources"
+assets = out / "桌伴小屋.app/Contents/Resources"
 sys.path.insert(0,str(here.parent / "skills/layered-pet-rig/scripts"))
 import pet
 shutil.copyfile(pet.ASSETS/"dragon.json",assets/"contract.json")
-for name,room in [("dragon","atelier"),("gemini","observatory"),("deepseek","bathysphere"),("paper-crane","observatory")]:
+for name,room in [("dragon","atelier"),("gemini","observatory"),("deepseek","bathysphere"),("claude","harbor"),("paper-crane","observatory")]:
     card=pet.read(here/"cast"/(name+".json"))
     model=out/("小白龙.langcore/characters/white-dragon" if card["rigProfile"]=="dragon" else "伙伴/"+name)
     with tempfile.TemporaryDirectory() as tmp:
