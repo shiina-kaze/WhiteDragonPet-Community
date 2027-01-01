@@ -12,7 +12,7 @@
 
 ## 更新与排错
 
-- 导入时选择角色 ZIP。压缩包根目录有 manifest.json、rig.json、skeleton.json、头像、房间、设备图和 parts 下 42 张 PNG。自制伙伴还可带一张 312 × 492 的 forearm.png。含这张图或 trailingTip 的角色包需要 2.6.1 或更新的工坊。完整工程、Skill 或离线 HTML 请另存。
+- 导入时选择角色 ZIP。压缩包根目录包含 manifest.json、rig.json、skeleton.json、头像、房间、设备图和 parts 下 42 张 PNG，还可按需附带一张 312 × 492 的圆肘前臂图 `forearm.png` 与长尾锚点 `trailingTip`。完整工程、Skill 或离线 HTML 请另存。
 - 如果提示同名或 ID 已存在，先核对旧角色。更新时，先用「… → 导出角色包」留底，给新包沿用 ID、提高版本号，再移除旧自制角色并重新导入。原 ID 关联的聊天和设置继续保留。
 - 角色 ZIP 及展开后的内容各不超过 32 MiB，每张 PNG 不超过 8 MiB，每份 JSON 不超过 256 KiB。投稿前先实际导入一次，附正常站姿和一段步态或坐姿预览。
 
