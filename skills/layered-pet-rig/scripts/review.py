@@ -9,7 +9,7 @@ import sys
 sys.dont_write_bytecode = True  # Keep the signed app bundle read-only.
 from bind import read, verify, png_size
 from pet import unpack, digest, custom_flag
-from anatomy import motion as anatomy_board, project, wave_peaks
+from anatomy import arm_swings, gait_samples, motion as anatomy_board, project, wave_peaks
 
 def inspect_pose(f,i):
     pose=f["facing"]
@@ -72,6 +72,16 @@ def inspect_gait(frames):
         for limb in ("arm_"+near+"_sleeve","hand_"+near,"cuff_"+near):
             ordered("hoodie",limb,"head_hood")
         ordered("leg_R_upper","leg_L_upper","shorts")
+        # These are rigid links while travelling, including through the speed ramp.
+        for side in "RL":
+            joints = [name+side for name in ("shoulder","elbow","wrist","hand")]
+            for a,b in zip(joints,joints[1:]):
+                verify(abs(math.dist(p[a],p[b])-math.dist(initial[a],initial[b])) < .01,
+                       f"{i} 帧 · 走跑 {a}→{b} 骨长跳变")
+            for a,b,c,limit in zip(joints,joints[1:],joints[2:],(65,90)):
+                u,v=math.dist(p[a],p[b]),math.dist(p[b],p[c])
+                verify(u*v>0 and math.dist(p[a],p[c])**2 >= u*u+v*v-2*u*v*math.cos(math.radians(limit)),
+                       f"{i} 帧 · 走跑 {b} 反折，夹角小于 {limit}°")
         if g["walk"]<.94: continue
         # All trace coordinates are in the native, left-facing rig.
         for side,shift in (("L",0),("R",.5)):
@@ -235,7 +245,7 @@ def inspect_turns(root,trailing=False):
         rows=frames[a:b]
         verify(all(f["gait"]["right"]==right for f in rows) and
                rows[-1]["gait"]["travel"]>rows[0]["gait"]["travel"],f"{a} 帧后未向目标方向行进")
-    return switches,inspect_stride(frames,trailing)
+    return frames,switches,inspect_stride(frames,trailing)
 
 def inspect(root,trailing=False,sleeve=False,bare=None):
     trace=read(root/"trace.json")
@@ -272,11 +282,11 @@ def inspect(root,trailing=False,sleeve=False,bare=None):
     print("常规 · 支撑段",len(slips),"最大鞋底漂移",round(max(slips),6),"px")
     inspect_stride(trace,trailing)
     inspect_wink(trace[329:348])
-    if (root/"wink"/"trace.json").exists():
-        closeup=read(root/"wink"/"trace.json")
-        verify(len(closeup)==61 and all(abs(f["time"]-i/100)<1e-5 and
-               png_size(root/"wink"/f"{i:04d}.png")== (1080,1200) for i,f in enumerate(closeup)),"眨眼实拍丢帧")
-        print("单眼眨眼 ·",inspect_wink(closeup),"帧")
+    verify((root/"wink"/"trace.json").is_file(),"缺少 wink/trace.json，请复拍单眼眨眼")
+    closeup=read(root/"wink"/"trace.json")
+    verify(len(closeup)==61 and all(abs(f["time"]-i/100)<1e-5 and
+           png_size(root/"wink"/f"{i:04d}.png")== (1080,1200) for i,f in enumerate(closeup)),"眨眼实拍丢帧")
+    print("单眼眨眼 ·",inspect_wink(closeup),"帧")
     return trace
 
 def gait_sheet(dest,sources):
@@ -329,7 +339,7 @@ def gait_sheet(dest,sources):
 def wink_sheet(dest,frames):
     """Crop zoomed right-eye frames across closure, hold and reopen so any twitch is obvious."""
     from PIL import Image,ImageDraw,ImageFont
-    picks=[0,3,5,7,9,44,46,47,50,55]
+    picks=[0,3,5,7,8,9,44,46,47,50,55]
     picks=[i for i in picks if i<len(frames)]
     tile=180
     sheet=Image.new("RGB",(len(picks)*(tile+6)+6,tile+40),"#f7f3eb")
@@ -337,9 +347,7 @@ def wink_sheet(dest,frames):
     font=ImageFont.load_default(size=14)
     for col,idx in enumerate(picks):
         f=frames[idx]
-        ex,ey=f["points"]["eyeR"]
-        px=round(540+(.0075*1200+(ex-561)*1200*.828/1402))
-        py=round(600+.064*1200+(ey-701)*1200*.828/1402)
+        px,py=map(round,project(f,f["points"]["eyeR"]))
         with Image.open(dest/"wink"/f"{idx:04d}.png") as im:
             crop=im.crop((px-75,py-75,px+75,py+75)).resize((tile,tile),Image.Resampling.LANCZOS)
         x0=col*(tile+6)+6
@@ -353,7 +361,7 @@ def main():
     parser.add_argument("frames",type=Path,help="新建实拍目录，或已含 trace.json 和逐帧 PNG 的目录")
     parser.add_argument("--app",type=Path,help="桌伴工坊.app 路径，录制时使用")
     parser.add_argument("--zip",type=Path,help="录制时使用的角色包")
-    parser.add_argument("--turns",action="store_true",help="检查已有录制中的 240 帧双向折返，新录制默认包含折返")
+    parser.add_argument("--turns",action="store_true",help="兼容原命令，所有实拍均检查 240 帧双向折返")
     custom_flag(parser)
     args=parser.parse_args()
     root=args.frames.resolve()
@@ -375,13 +383,14 @@ def main():
             subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root/mode),mode,str(args.zip.resolve())],check=True)
         who+=" · 播放器 SHA-256 "+digest(args.app/"Contents/Resources/player.js")
         (root/"source.txt").write_text(who,encoding="utf-8")
-        args.turns=True
     elif (root/"source.txt").exists():
         who=(root/"source.txt").read_text(encoding="utf-8")
     motion=inspect(root,trailing,sleeve,bare)
     verify("projection" in motion[0],"缺少相机投影，请用新版宿主复拍")
     wave=inspect_wave(root/"wave",motion)
-    anatomy_board(root,motion,wave).save(root/"anatomy-board.png")
+    verify((root/"turns"/"trace.json").is_file(),"缺少 turns/trace.json，无法审核镜像走跑，请复拍")
+    turns,switches,closest=inspect_turns(root/"turns",trailing)
+    anatomy_board(root,motion,wave,turns).save(root/"anatomy-board.png")
     has_bare=bool(bare if bare is not None else motion[0]["facing"].get("bareForearms",[]))
     seated_title="坐下、听歌与抬手，检查裸臂前臂长度和腕口衔接" if has_bare else "坐下、听歌与抬手，检查手腕被袖口遮住和前臂衔接"
     sections=[
@@ -389,34 +398,40 @@ def main():
         (seated_title,[104,119,132,144,153,164,171,180,192,199,207,222,241,254,269,286,295,297]),
         ("起身、触碰与恢复",[298,303,310,315,330,344,359])]
     lines=["# 动作复核","",who,"","![2.5 倍肢体追踪](anatomy-board.png)","",
-           "常规 360 帧、站立挥手 120 帧数值检查通过。打开原尺寸图，逐项记录帧号。","",
+           "常规 360 帧、站立挥手 120 帧、折返 240 帧、单眼眨眼 61 帧数值检查通过。打开原尺寸图，逐项记录帧号。","",
            "- [ ] 站姿双臂及挥手最高点、左右极值均沿肩→肘→腕→手追到指尖，张掌五指，拇指方向正确",
            "- [ ] 短袖下上臂有余量，外肘圆润，内肘有厚度，腕口两侧无台阶、断线或横切线",
+           "- [ ] hand_L / hand_R 紧凑圆润，手背朝外，拇指轻贴内侧，四指微收，无成人比例大张口 C 形钳口或掌心翻出暗影，裸腕转动不露方角",
+           "- [ ] 在 anatomy-board.png 逐格看左走、右走（turns/ 镜像）、左跑和右跑的双臂前摆与后摆，追踪肩线、肘弯、腕口、拇指朝向和手背正反面",
            "- [ ] 走跑过脚与跨步沿髋→膝→踝→脚追踪，核对双脚朝向",
            "- [ ] 坐姿 0153 听歌、0295 打字、0222 挥手分别核对双侧肘腕、掌面与接触点",
            "", "## 站立挥手", ""]
     for i in sorted({0,9,10,12,16,*wave_peaks(wave),88,93,94,100,119}):
         lines.append(f'<a href="wave/{i:04d}.png"><img alt="挥手 {i:04d}" width="210" src="wave/{i:04d}.png"></a>')
-    if args.turns or (root/"turns"/"trace.json").exists():
-        args.turns=True
-        switches,closest=inspect_turns(root/"turns",trailing)
-        def source(folder,tag,frames):
-            def position(i,point):
-                return tuple(map(round,project(frames[i],point)))
-            return tag,frames,lambda i:folder/f"{i:04d}.png",position
-        gait_sheet(root,[source(root,"motion",motion),source(root/"turns","turns",read(root/"turns"/"trace.json"))])
-        lines+=["","![左右走跑](gait.png)","![右走过脚](right-pass.png)","![左肩](left-shoulder.png)","![双腿](crossing.png)"]
-        lines+=["","## 双向折返","",f"240 帧检查通过。整人镜像换向帧 {switches}，短裤始终为完整单层。",""]
-        for side,sample in closest.items():
-            lines.append(f"向{side}最近双踝间距 {sample['gap']} 模型像素，重点看第 {sample['frame']} 帧和前后两帧。")
-        passes={row["frame"]+q for row in closest.values() for q in range(-2,3) if 0<=row["frame"]+q<240}
-        for n in sorted(passes|{14,16,25,41,64,68,80,113,126,148,162,184,198,235}|{n+k for n in switches for k in range(-4,7) if 0<=n+k<240}):
-            lines.append(f'<a href="turns/{n:04d}.png"><img alt="折返 {n:04d}" width="210" src="turns/{n:04d}.png"></a>')
-    if (root/"wink"/"trace.json").exists():
-        wink_sheet(root,read(root/"wink"/"trace.json"))
-        lines+=["","## 单眼眨眼 · 每帧 10 毫秒","","![单眼眨眼特写](wink-strip.png)",""]
-        for i in range(61):
-            lines.append(f'<a href="wink/{i:04d}.png"><img alt="眨眼 {i}" width="210" src="wink/{i:04d}.png"></a>')
+    lines+=["","## 走跑双臂 · 前后摆极值",""]
+    for mode in ("walk","run"):
+        for right,frames,prefix in ((False,motion,""),(True,turns,"turns/")):
+            samples=gait_samples(frames,mode,right)
+            picks=arm_swings(frames,samples)
+            label=("向右镜像" if right else "向左")+("走" if mode=="walk" else "跑")
+            lines.append(label+"　"+"　".join(f"[{' / '.join(names)} {i:04d}]({prefix}{i:04d}.png)" for i,names in picks.items())+"  ")
+    lines.append("")
+    def source(folder,tag,frames):
+        def position(i,point):
+            return tuple(map(round,project(frames[i],point)))
+        return tag,frames,lambda i:folder/f"{i:04d}.png",position
+    gait_sheet(root,[source(root,"motion",motion),source(root/"turns","turns",turns)])
+    lines+=["","![左右走跑](gait.png)","![右走过脚](right-pass.png)","![左肩](left-shoulder.png)","![双腿](crossing.png)"]
+    lines+=["","## 双向折返","",f"240 帧检查通过。整人镜像换向帧 {switches}，短裤始终为完整单层。",""]
+    for side,sample in closest.items():
+        lines.append(f"向{side}最近双踝间距 {sample['gap']} 模型像素，重点看第 {sample['frame']} 帧和前后两帧。")
+    passes={row["frame"]+q for row in closest.values() for q in range(-2,3) if 0<=row["frame"]+q<240}
+    for n in sorted(passes|{14,16,25,41,64,68,80,198,235}|set(range(98,185))|{n+k for n in switches for k in range(-4,7) if 0<=n+k<240}):
+        lines.append(f'<a href="turns/{n:04d}.png"><img alt="折返 {n:04d}" width="210" src="turns/{n:04d}.png"></a>')
+    wink_sheet(root,read(root/"wink"/"trace.json"))
+    lines+=["","## 单眼眨眼 · 每帧 10 毫秒","","![单眼眨眼特写](wink-strip.png)",""]
+    for i in range(61):
+        lines.append(f'<a href="wink/{i:04d}.png"><img alt="眨眼 {i}" width="210" src="wink/{i:04d}.png"></a>')
     for title,frames in sections:
         lines+=["","## "+title,""]
         for n in frames:
@@ -433,6 +448,6 @@ def main():
             *arm_checks,
             "- [ ] 站起、翻转、拖动、点击和缩放已在目标程序复核"]
     (root/"review.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
-    print("常规和折返" if args.turns else "常规","数值检查通过",root/"review.md")
+    print("常规、挥手、折返与单眼眨眼数值检查通过",root/"review.md")
 
 if __name__=="__main__": main()

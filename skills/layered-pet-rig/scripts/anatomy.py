@@ -101,7 +101,10 @@ def art(path, extra):
     x, y, right, bottom = bounds
     w, h = right-x, bottom-y
     # Socks and shoes rarely match the skin filter. Include both lower limbs.
-    if h > w*1.18:
+    if any(c-a >= .9*w and d-b >= .9*h for a,b,c,d in boxes):
+        # A single hand or forearm is one subject, not a torso over two shoes.
+        boxes = [bounds]
+    elif h > w*1.18:
         mid = x+w//2
         boxes.extend([(x, bottom-round(h*.29), mid, bottom), (mid, bottom-round(h*.29), right, bottom)])
     if not boxes or (w >= h*.78 and len(boxes)==1):
@@ -152,27 +155,64 @@ def wave_peaks(frames):
             max(active, key=lambda i: hand(i)[0])]
 
 
-def motion(root, frames, wave):
-    def cut(i, name, sides, legs=False, standing=False):
-        frame = (wave if standing else frames)[i]
-        folder = root/"wave" if standing else root
+def gait_samples(frames, mode, right):
+    samples = []
+    for i, frame in enumerate(frames):
+        g = frame["gait"]
+        if (frame["mode"] == mode and g["right"] == right and g["walk"] > .99 and
+                (g["run"] > .95 if mode == "run" else g["run"] < .05)):
+            if "projection" not in frame or (frame["projection"][2] < 0) != right:
+                raise ValueError(f"{mode} {i:04d} · 相机投影与行进方向不符，请复拍")
+            samples.append(i)
+    if len(samples) < 2:
+        raise ValueError(f"缺少{'右' if right else '左'}向 {mode} 稳定行进帧，请复拍常规与折返")
+    return samples
+
+
+def arm_swings(frames, samples):
+    # Trace points stay left-facing. Only the projection mirrors the result.
+    # Keep both extremes even if the two hands peak on different frames.
+    picks = {}
+    for side in "LR":
+        def reach(i):
+            p = frames[i]["points"]
+            return p["hand"+side][0] - p["shoulder"+side][0]
+        front, back = min(samples, key=reach), max(samples, key=reach)
+        if front == back:
+            raise ValueError(f"{side} 手没有前后摆动")
+        picks.setdefault(front, []).append(side+" front")
+        picks.setdefault(back, []).append(side+" back")
+    return picks
+
+
+def motion(root, frames, wave, turns):
+    def cut(i, name, sides, legs=False, track=""):
+        frame = {"":frames, "wave":wave, "turns":turns}[track][i]
         joints = ("thigh","knee","shoe","toe") if legs else ("shoulder","elbow","wrist","hand")
         points = [project(frame,frame["points"][joint+side]) for side in sides for joint in joints]
         xs, ys = zip(*points)
-        pad = math.ceil(abs(frame["projection"][3]) * (135 if legs else 94))
-        with Image.open(folder/f"{i:04d}.png") as im:
+        pad = math.ceil(abs(frame["projection"][3]) * (135 if legs else 105))
+        with Image.open(root/track/f"{i:04d}.png") as im:
             box = (max(0,int(min(xs))-pad), max(0,int(min(ys))-pad),
                    min(im.width,math.ceil(max(xs))+pad), min(im.height,math.ceil(max(ys))+pad))
             return (f"{name}   {i:04d}   {sides}   2.5x", enlarged(im.convert("RGB"), box))
 
-    rows = [[cut(i,name,"R",standing=True) for i,name in zip(wave_peaks(wave),("Wave peak","Wave left","Wave right"))]]
+    rows = [[cut(i,name,"R",track="wave") for i,name in zip(wave_peaks(wave),("Wave peak","Wave left","Wave right"))]]
     rows.append([cut(0,"Idle",s) for s in "RL"])
     for mode in ("walk","run"):
-        steps = [(math.dist(f["points"]["shoeL"],f["points"]["shoeR"]),i) for i,f in enumerate(frames)
-                 if f["mode"] == mode and f["gait"]["walk"]>.99 and
-                 (f["gait"]["run"]>.95 if mode=="run" else f["gait"]["run"]<.05)]
-        rows.append([cut(min(steps)[1], mode+" pass", "RL", legs=True),
-                     cut(max(steps)[1], mode+" stride", "RL", legs=True)])
+        for right, source, track, label in ((False,frames,"","Left"), (True,turns,"turns","Right / turns")):
+            samples = gait_samples(source, mode, right)
+            swings = arm_swings(source, samples)
+            tiles = [cut(i, f"{label} {mode}   {' + '.join(names)}", "RL", track=track)
+                     for i,names in swings.items()]
+            rows.extend(tiles[j:j+2] for j in range(0,len(tiles),2))
+            if right and mode == "walk":
+                # Show both sides of the rear reversal as the far wrist clears the belt.
+                indices = [min(samples,key=lambda i: abs(source[i]["gait"]["phase"]%1-t)) for t in (.99,.10)]
+                rows.append([cut(i, "Right / turns walk   wrist turn", "RL", track=track) for i in indices])
+            steps = [(math.dist(source[i]["points"]["shoeL"],source[i]["points"]["shoeR"]),i) for i in samples]
+            rows.append([cut(min(steps)[1], label+" "+mode+" legs / pass", "RL", legs=True, track=track),
+                         cut(max(steps)[1], label+" "+mode+" legs / stride", "RL", legs=True, track=track)])
     for i,name in ((153,"Listen"),(295,"Type"),(222,"Seated wave")):
         rows.append([cut(i,name,s) for s in "RL"])
     return layout(rows)
@@ -181,7 +221,7 @@ def motion(root, frames, wave):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["art","motion"])
-    parser.add_argument("source", type=Path, help="原图或含 trace.json 和 wave/ 的实拍目录")
+    parser.add_argument("source", type=Path, help="原图或含常规、wave/ 和 turns/ 的实拍目录")
     parser.add_argument("--out", type=Path, help="输出目录")
     parser.add_argument("--box", nargs=4, type=int, action="append", default=[], metavar=("X0","Y0","X1","Y1"))
     args = parser.parse_args()
@@ -194,7 +234,9 @@ def main():
             parser.error("--box 只用于原画")
         def read(folder):
             return json.loads((folder/"trace.json").read_text(encoding="utf-8"))
-        board = motion(root,read(root),read(root/"wave"))
+        if not (root/"turns"/"trace.json").is_file():
+            parser.error("缺少 turns/trace.json，无法审核右走和右跑，请用 review.py 复拍")
+        board = motion(root,read(root),read(root/"wave"),read(root/"turns"))
         dest = (args.out or root)/"anatomy-board.png"
     dest.parent.mkdir(parents=True,exist_ok=True)
     board.save(dest)

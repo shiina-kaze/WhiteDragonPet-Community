@@ -80,7 +80,7 @@ def guide(path,output,skeleton=None):
     checks=[("Heads",(floor-top)/(chin-top),2.3,2.6),*proportions(bones)]
     if sw is not None: checks.extend([("Shoe W",sw,195,240),("Shoe H",sh,170,210)])
     passed=all(lo<=v<=hi for _,v,lo,hi in checks)
-    print(path,source,"·","PASS" if passed else "FAIL")
+    print(path,source,"·","PASS" if passed else "FAIL",f"· {len(checks)}/16 项" + ("，待补侧鞋宽高" if sw is None else ""))
     print("  ".join(f"{label} {y:.2f}" for label,y in lines))
     canvas=Image.new("RGB",(W+480,H),"#fcfaf5")
     canvas.paste(image,(0,0),image)
@@ -90,7 +90,7 @@ def guide(path,output,skeleton=None):
     d.rectangle((W,0,W+480,H),fill="#f0eee7")
     d.text((W+32,42),"RIG GUIDE",font=font(36),fill=ink)
     d.text((W+34,104),source,font=font(24),fill=ink)
-    d.text((W+34,149),"PASS" if passed else "FAIL",font=font(34),fill="#03776d" if passed else "#bf3325")
+    d.text((W+34,149),("PASS" if passed else "FAIL")+f"   {len(checks)}/16",font=font(34),fill="#03776d" if passed else "#bf3325")
     d.text((W+34,231),"Measure                 Value         Range",font=font(21),fill=ink)
     for i,(label,v,lo,hi) in enumerate(checks):
         ok=lo<=v<=hi

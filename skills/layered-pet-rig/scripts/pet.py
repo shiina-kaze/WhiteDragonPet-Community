@@ -83,10 +83,7 @@ def check_json_privacy(path):
 
 def check_rig_geometry(folder, rig, bones):
     """Static pixel-level checks for eye alignment, joint extensions, stride shoe and forearm."""
-    try:
-        from PIL import Image
-    except ImportError:
-        return
+    from PIL import Image
     parts_by_id = {p["id"]: p for p in rig["parts"]}
     for side in "RL":
         w_part, i_part = parts_by_id[f"eye_{side}_white"], parts_by_id[f"eye_{side}_iris"]
@@ -153,11 +150,28 @@ def check_rig_geometry(folder, rig, bones):
         overlap_x = min(max(w_xs), max(c_xs)) - max(min(w_xs), min(c_xs))
         verify(overlap_x >= (max(w_xs) - min(w_xs)) * 0.55, f"eye_{side}_closed 与 eye_{side}_white 水平错位")
 
+    bindings = read(folder / "skeleton.json")["bindings"]
     # 2. Hidden joint extensions & pivot coverage (prevents tearing/gaps during walk, run & wave)
     for side in "RL":
         verify(hidden_rows(f"leg_{side}_upper", "shorts") >= 25, f"leg_{side}_upper 伸入 shorts 内部不足 25 px，迈步易露底")
         verify(hidden_rows(f"leg_{side}_sock", f"shoe_{side}", from_bottom=True) >= 10, f"leg_{side}_sock 伸入 shoe_{side} 鞋口不足 10 px")
         verify(hidden_rows(f"hand_{side}", f"cuff_{side}") >= 10, f"hand_{side} 与 cuff_{side} 交叠不足 10 px")
+        hand = "hand_" + side
+        wrist = "wrist" + side
+        _, wx, wy = bones[wrist]
+        verify(bindings[hand]["bone"] == wrist and disc(hand, wx, wy) >= .8,
+               f"{hand} 须绑定并覆盖同侧 {wrist}，检查腕心和手背朝向")
+        # Ignore transparent padding and the hidden wrist cap. Measure only the hanging hand.
+        fingers = [(x,y) for x,y in opaque(hand) if y >= wy]
+        reach = max((math.hypot(x-wx, y-wy) for x,y in fingers), default=0)
+        verify(65 <= reach <= 112, f"{hand} 腕心至指尖 {reach:.1f} px，要求 65–112 px，检查垂手比例")
+        _,y0,w,h,alpha = layer(hand)
+        wide = 0
+        for row in range(max(0, math.ceil(wy-y0)), h):
+            line = bytes(a >= 128 for a in alpha[row*w:(row+1)*w]).strip(b"\0")
+            if b"\0"*6 in line:
+                wide += 1
+        verify(wide <= .2*reach, f"{hand} 宽指缝占 {wide} 行，请收拢拇指、消除 C 形钳口")
         _, sx, sy = bones["shoulder" + side]
         _, ex, ey = bones["elbow" + side]
         verify(disc(f"arm_{side}_sleeve", sx, sy) >= 0.4, f"arm_{side}_sleeve 未覆盖肩关节 shoulder{side}")
@@ -168,7 +182,6 @@ def check_rig_geometry(folder, rig, bones):
     tr = set(opaque("tail_root")); tl = set(opaque("tail"))
     body = set(opaque("shorts")) | set(opaque("hoodie"))
     verify(len(tr & tl) >= 800 and len(tr & body) >= 800, "tail_root 必须同时与尾身和躯干重叠至少 800 px，防止断根")
-    bindings = read(folder / "skeleton.json")["bindings"]
     if bindings["tail_root"]["bone"] == "hips" and bindings["tail"]["bone"] == "hips":
         cover = body | set(opaque("leg_R_upper")) | set(opaque("leg_L_upper"))
         exposed = len((tr | tl) - cover)
@@ -195,10 +208,7 @@ def check_forearm(path):
     """Validate optional 312x492 rounded-elbow seated forearm registration."""
     artwork(path, (312, 492))
     check_png_privacy(path)
-    try:
-        from PIL import Image
-    except ImportError:
-        return
+    from PIL import Image
     a = Image.open(path).convert("RGBA").getchannel("A")
     box = a.point(lambda v: 255 if v >= 128 else 0).getbbox()
     verify(box is not None, "forearm.png 全透明")
