@@ -9,6 +9,7 @@ import sys
 sys.dont_write_bytecode = True  # Keep the signed app bundle read-only.
 from bind import read, verify, png_size
 from pet import unpack, digest, custom_flag
+from anatomy import motion as anatomy_board, project, wave_peaks
 
 def inspect_pose(f,i):
     pose=f["facing"]
@@ -125,6 +126,85 @@ def inspect_bare_arms(frames,sides):
                        f"{i} 帧 · {side} {a}→{b} 投影长度 {length:.2f}，站姿 {original:.2f}，检查关节拉伸或折叠")
 
 
+def inspect_arm_pixels(path,frame):
+    """Measure flesh inside the rendered outline, in capture pixels."""
+    from PIL import Image
+    shoulder,elbow,wrist=[project(frame,frame["points"][key+"R"]) for key in ("shoulder","elbow","wrist")]
+    upper,lower=math.dist(shoulder,elbow),math.dist(elbow,wrist)
+    ex,ey=elbow
+    wx,wy=wrist
+    u,v=(ex-wx)/lower,(ey-wy)/lower
+    a,b=(shoulder[0]-ex)/upper,(shoulder[1]-ey)/upper
+    angle=math.degrees(math.atan2(abs(u*b-v*a),-u*a-v*b))
+    verify(angle>=65,f"{path.name} · 站姿肘弯折叠 {angle:.1f}°")
+    with Image.open(path) as source:
+        image=source.convert("RGB")
+    # Use this frame's own forearm as the reference, independent of skin tone.
+    ref=image.getpixel((int((wx+ex)/2),int((wy+ey)/2)))
+    def inside(x,y):
+        return math.dist(ref,image.getpixel((int(x),int(y))))<100
+    radius=round(min(upper,lower)*.22)
+    for n in range(24):
+        t=n*math.pi/12
+        verify(all(inside(ex+r*math.cos(t),ey+r*math.sin(t)) for r in range(radius+1)),
+               f"{path.name} · 圆肘压扁或有横切线，检查肘心半径 {radius} px")
+    verify(all(inside(ex+r*a,ey+r*b) for r in range(round(upper*.28))),
+           f"{path.name} · 袖口遮住上臂或肘弯断开")
+    # Scan both edges through the join. A central sample misses a jutting cuff.
+    worst=0
+    for side in (-1,1):
+        widths=[]
+        for h in range(-3,5):
+            width=0
+            while width<.60*lower and inside(wx+h*u+side*width*v,wy+h*v-side*width*u):
+                width+=1
+            verify(.13*lower<=width<.60*lower,f"{path.name} · 腕口中断或重叠，侧 {side} 半宽 {width} px")
+            widths.append(width)
+        worst=max(worst,max(abs(x-y) for x,y in zip(widths,widths[1:])))
+    verify(worst<=4,f"{path.name} · 腕口轮廓突变 {worst} px")
+    return angle,radius,worst
+
+
+def inspect_wave(root,motion):
+    trace=root/"trace.json"
+    verify(trace.is_file(),"缺少站立挥手 wave/trace.json，请用新版宿主复拍")
+    frames=read(trace)
+    verify(len(frames)==120,"需要 wave 模式 120 帧")
+    ref=motion[0]["points"]
+    bare=motion[0]["facing"]["bareForearms"]
+    metrics=[]
+    for i,f in enumerate(frames):
+        file=root/f"{i:04d}.png"
+        inspect_pose(f,i)
+        verify(abs(f["time"]-i/30)<1e-5 and png_size(file)==(1080,1200),f"wave {i} · 时间或画幅不符")
+        verify(f["room"]=="none" and f["seated"]==0 and f["gait"]["walk"]==0,f"wave {i} · 非原地站姿")
+        order=f["facing"]["order"]
+        verify(f["facing"]["bareForearms"]==bare and "projection" in f,f"wave {i} · 配方或相机记录不匹配")
+        verify(("hand_open" in order) != ("hand_R" in order),f"wave {i} · 右手缺失或重影")
+        for side in bare:
+            for a,b in (("shoulder","elbow"),("elbow","wrist")):
+                length=math.dist(f["points"][a+side],f["points"][b+side])
+                original=math.dist(ref[a+side],ref[b+side])
+                verify(abs(length-original)<.01,f"wave {i} · {side} {a}→{b} 偏离站立骨长")
+        if f["wave"]>.95:
+            verify("hand_open" in order and f["points"]["handR"][1]<f["points"]["elbowR"][1],
+                   f"wave {i} · 高位未张掌或手掌低于肘")
+        if "R" in bare and f["wave"]>.40:
+            verify("cuff_R" not in order and "forearm_R" in order and "hand_open" in order and
+                   order.index("hand_open")<order.index("forearm_R"),f"wave {i} · 张掌与裸臂遮挡顺序错误")
+            metrics.append(inspect_arm_pixels(file,f))
+    wave=[f["wave"] for f in frames]
+    verify(wave[0]<.01 and wave[-1]<.01 and max(wave)>.99,"站立挥手未完整抬起和落下")
+    xs=[f["points"]["handR"][0] for f in frames if f["wave"]>.95]
+    turns=sum((x-y)*(z-y)>0 for x,y,z in zip(xs,xs[1:],xs[2:]))
+    verify(turns>=2 and max(xs)-min(xs)>20,"站立挥手未完成左右摆动")
+    print("站立挥手 · 120 帧，最高、最左、最右",wave_peaks(frames))
+    if metrics:
+        print(f"裸臂张掌 {len(metrics)} 帧 · 最小肘角 {min(m[0] for m in metrics):.2f}°，"
+              f"肘心实色半径 ≥ {min(m[1] for m in metrics)} px，腕口相邻截面最大变化 {max(m[2] for m in metrics)} px")
+    return frames
+
+
 def inspect_support(f,i):
     p=f["points"]
     verify(set(f["facing"]["forearms"])=={"forearm_R","forearm_L"},f"{i} 帧 · 坐姿前臂缺失")
@@ -160,6 +240,7 @@ def inspect_turns(root,trailing=False):
 def inspect(root,trailing=False,sleeve=False,bare=None):
     trace=read(root/"trace.json")
     verify(len(trace)==360, "需要 motion 模式 360 帧")
+    if bare is not None: verify(trace[0]["facing"]["bareForearms"]==bare,"实拍与角色包裸臂标记不一致")
     inspect_bare_arms(trace,trace[0]["facing"].get("bareForearms",[]) if bare is None else bare)
     for i,f in enumerate(trace):
         def require(condition,msg):
@@ -290,31 +371,40 @@ def main():
         who=card["id"]+" "+card["version"]+" · ZIP SHA-256 "+digest(args.zip)
         root.mkdir(parents=True,exist_ok=False)
         subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root),"motion",str(args.zip.resolve())],check=True)
-        subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root/"wink"),"wink",str(args.zip.resolve())],check=True)
+        for mode in ("wave","wink","turns"):
+            subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root/mode),mode,str(args.zip.resolve())],check=True)
         who+=" · 播放器 SHA-256 "+digest(args.app/"Contents/Resources/player.js")
         (root/"source.txt").write_text(who,encoding="utf-8")
         args.turns=True
-        subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root/"turns"),"turns",str(args.zip.resolve())],check=True)
     elif (root/"source.txt").exists():
         who=(root/"source.txt").read_text(encoding="utf-8")
     motion=inspect(root,trailing,sleeve,bare)
+    verify("projection" in motion[0],"缺少相机投影，请用新版宿主复拍")
+    wave=inspect_wave(root/"wave",motion)
+    anatomy_board(root,motion,wave).save(root/"anatomy-board.png")
     has_bare=bool(bare if bare is not None else motion[0]["facing"].get("bareForearms",[]))
     seated_title="坐下、听歌与抬手，检查裸臂前臂长度和腕口衔接" if has_bare else "坐下、听歌与抬手，检查手腕被袖口遮住和前臂衔接"
     sections=[
         ("转向与完整步态，逐格检查前后腿遮挡、裤边和鞋底",range(14,100)),
         (seated_title,[104,119,132,144,153,164,171,180,192,199,207,222,241,254,269,286,295,297]),
         ("起身、触碰与恢复",[298,303,310,315,330,344,359])]
-    lines=["# 动作复核", "",who,"","360 帧结构与动作检查通过。按下列关键帧检查接缝。"]
+    lines=["# 动作复核","",who,"","![2.5 倍肢体追踪](anatomy-board.png)","",
+           "常规 360 帧、站立挥手 120 帧数值检查通过。打开原尺寸图，逐项记录帧号。","",
+           "- [ ] 站姿双臂及挥手最高点、左右极值均沿肩→肘→腕→手追到指尖，张掌五指，拇指方向正确",
+           "- [ ] 短袖下上臂有余量，外肘圆润，内肘有厚度，腕口两侧无台阶、断线或横切线",
+           "- [ ] 走跑过脚与跨步沿髋→膝→踝→脚追踪，核对双脚朝向",
+           "- [ ] 坐姿 0153 听歌、0295 打字、0222 挥手分别核对双侧肘腕、掌面与接触点",
+           "", "## 站立挥手", ""]
+    for i in sorted({0,9,10,12,16,*wave_peaks(wave),88,93,94,100,119}):
+        lines.append(f'<a href="wave/{i:04d}.png"><img alt="挥手 {i:04d}" width="210" src="wave/{i:04d}.png"></a>')
     if args.turns or (root/"turns"/"trace.json").exists():
         args.turns=True
         switches,closest=inspect_turns(root/"turns",trailing)
-        def source(folder,tag,frames,n):
-            def project(i,point):
-                x,y=point
-                sign=-1 if frames[i]["facing"]["mirrored"] else 1
-                return round(540+sign*(.0075*n+(x-561)*n*.828/1402)),round(600+.064*n+(y-701)*n*.828/1402)
-            return tag,frames,lambda i:folder/f"{i:04d}.png",project
-        gait_sheet(root,[source(root,"motion",motion,1080),source(root/"turns","turns",read(root/"turns"/"trace.json"),1200)])
+        def source(folder,tag,frames):
+            def position(i,point):
+                return tuple(map(round,project(frames[i],point)))
+            return tag,frames,lambda i:folder/f"{i:04d}.png",position
+        gait_sheet(root,[source(root,"motion",motion),source(root/"turns","turns",read(root/"turns"/"trace.json"))])
         lines+=["","![左右走跑](gait.png)","![右走过脚](right-pass.png)","![左肩](left-shoulder.png)","![双腿](crossing.png)"]
         lines+=["","## 双向折返","",f"240 帧检查通过。整人镜像换向帧 {switches}，短裤始终为完整单层。",""]
         for side,sample in closest.items():

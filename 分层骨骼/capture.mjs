@@ -1,5 +1,5 @@
 // Export only. No backdrop is drawn in the transparent desktop window.
-export function capture(stage,joints,dragon) {
+export function capture(stage,joints,dragon,opts) {
   const n=1200;
   for(const el of [stage,joints])el.style.width=el.style.height=n/Math.min(2,devicePixelRatio)+'px';
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
@@ -26,6 +26,10 @@ export function capture(stage,joints,dragon) {
     else ctx.drawImage(stage,-60,0,n,n);
     ctx.drawImage(joints,-60,0,n,n);
     ctx.restore();
+    // Record the actual camera after desk zoom, canvas crop and mirror.
+    const side=motion || trace.room!=='none'?1080:n,sign=trace.facing.mirrored?-1:1;
+    const unit=opts.zoom*side/1402;
+    trace.projection=[540+sign*(opts.panX*side/2-561*unit),600-opts.panY*side/2-701*unit,sign*unit,unit];
     return {trace,image:canvas.toDataURL('image/png').split(',')[1]};
   };
 }

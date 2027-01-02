@@ -26,6 +26,8 @@ description: 为桌伴工坊 · PetStudio 制作或修复 LangCore 桌宠。从�
 
 ## 2　选定母图
 
+**原画必检。** 候选立绘、挥手稿和每张独立手型分别运行 `anatomy.py art`。在 `anatomy-art.png` 上先看灰底红框和黑白剪影，再按 2.5 倍放大格逐侧追踪肩→肘→腕→手、髋→膝→踝→脚。张掌逐指点清五指，核对掌面和拇指方向。漏框用 `--box 左 上 右 下` 补全。缺肢、多指、关节反折或遮挡错误须修图复查后再绑骨。
+
 - 原创设计先看四位伙伴，从轮廓、头发、眼睛、服装和配饰区分新角色。在「设计来源.md」记下作者、链接、日期及转化方式，保留绘图提示词。按上表画单人全身透明 PNG，手离身、脚同地面，发尖、手、尾巴、鞋底留边。检查面部、指尖、鞋底和透明边缘。注意：若双手较靠近裤腰导致单图 `guide.py` 轮廓估算误判 `hipsY`/`thighY`/`kneeY`，这三项可在拆层绑骨后用 `guide.py --skeleton` 实测复核，其余 13 项照常必须通过。
 - 用户明确选图时沿用原图，整身等比配准。重发时用 `match` 比对摘要。若文件经过重编码，再对照原图。新稿先展示校准图和原图，确认后再拆层。改选时用 approve 的 `--replaces 立绘评审/v02` 记录旧稿。确认句保留在工程内。
 - 局部维修用原工程或 `pet.py edit 修复工程 已有角色.zip`。先复现，再对比同一帧。重做既有角色时另建工程，保留原 ID。
@@ -34,6 +36,8 @@ description: 为桌伴工坊 · PetStudio 制作或修复 LangCore 桌宠。从�
 
 ~~~sh
 python3 "$SKILL/scripts/guide.py" 选定稿.png 比例校准.png
+python3 "$SKILL/scripts/anatomy.py" art 选定稿.png --out 原画审查/站立
+python3 "$SKILL/scripts/anatomy.py" art 挥手稿.png --out 原画审查/挥手
 python3 "$SKILL/scripts/pet.py" match 立绘评审 选定稿.png
 python3 "$SKILL/scripts/pet.py" draft 立绘评审/v01 选定稿.png --source "原图文件或链接 | 采用的特征"
 python3 "$SKILL/scripts/pet.py" approve 立绘评审/v01 --reply "$REPLY"
@@ -48,7 +52,7 @@ python3 "$SKILL/scripts/pet.py" init 新角色 --design 立绘评审/v01 --id ra
 
 左走、左跑使用原生朝左的微 3/4 步态，右走、右跑用 `direction(true)` 整人水平镜像。折返先收步，镜像换向后重新起步。坐姿自动取消镜像。
 
-先看同场和单人试片。检查收步、换向、过脚、支撑和蹬地。打开 gait.png、right-pass.png、left-shoulder.png 和 crossing.png，对照左右肩袖、裤管、膝袜和鞋。点击眼睛，逐帧检查单眼眨眼的闭合、保持和睁开。完整包还要检查托腮、打字和坐姿挥手。每次修正后按原帧号复拍。只委托试片时交付到这里。
+先看同场和单人试片。检查收步、换向、过脚、支撑和蹬地。打开 gait.png、right-pass.png、left-shoulder.png 和 crossing.png，对照左右肩袖、裤管、膝袜和鞋。点击眼睛，逐帧检查单眼眨眼的闭合、保持和睁开。完整包还要分别拍站立挥手、托腮、打字和坐姿挥手。每次修正后按原帧号复拍。只委托试片时交付到这里。
 
 ~~~sh
 python3 "$SKILL/scripts/reel.py" 新角色 动作预览-v01 --psd --record
@@ -56,7 +60,7 @@ python3 "$SKILL/scripts/reel.py" 新角色 动作预览-v01 --psd --record
 
 ## 5　完整角色与成品验证
 
-1. 按角色独立设计听音室、办公桌和设备。room.png、props.png 各 1254 × 1254。先按肩线调座高，确认肘、手和脚各有支点。按[前臂规格](references/rigging.md)制作自己的 forearm.png，贴合腕口后用在托腮、按键和坐姿挥手：长袖画带袖口圆肘，短袖露臂画无假护腕的光滑微收窄裸臂并在配方启用 `bareForearm`（仅共用的托腮/搭桌听歌手自动映射肤色，`hand_R/L`、`hand_*_keys` 与 `hand_open` 须按本人肤色手工绘制）。复核椅垫、键帽、专辑、音量、拖动和任务切换，放大检查 0153/0295/0222 的肘部轮廓与上臂衔接。
+1. 按角色独立设计听音室、办公桌和设备。room.png、props.png 各 1254 × 1254。先按肩线调座高，确认肘、手和脚各有支点。按[前臂规格](references/rigging.md)制作自己的 forearm.png，贴合腕口后用在托腮、按键和坐姿挥手：长袖画带袖口圆肘，短袖露臂画无假护腕的光滑微收窄裸臂并在配方启用 `bareForearm`，站立张掌时也使用圆肘前臂（仅共用的托腮/搭桌听歌手自动映射肤色，`hand_R/L`、`hand_*_keys` 与 `hand_open` 须按本人肤色手工绘制）。复核椅垫、键帽、专辑、音量、拖动和任务切换，放大检查 0153/0295/0222 的肘部轮廓与上臂衔接。
 2. 完成 manifest.json。id 为小写字母开头的 3 至 40 位小写字母、数字或短横线。rigProfile 选 dragon、gemini 或 deepseek 中最接近的动作配置。改写作者、平台、版本、设定、问候和全部 31 组台词。用各自的口气和真实配饰，每组 1 至 12 句，每句最多 120 字。meet 保留 {name}，time 保留 {time}。
 3. 从最终 ZIP 生成离线页并按[动作验收](references/acceptance.md)复核。角色 ZIP 包含 3 份 JSON 与 45 张基础 PNG，可加一张 forearm.png，展开共不超过 32 MiB，单图不超过 8 MiB。工程、提示词、录屏、确认记录、密钥和个人路径不装入角色包。
 
@@ -67,4 +71,6 @@ python3 "$SKILL/scripts/pet.py" preview rain-bird.zip rain-bird.html
 python3 "$SKILL/scripts/review.py" frames-v01 --app "$HOME/Applications/桌伴工坊.app" --zip rain-bird.zip --turns
 ~~~
 
-最后一条在 Mac 上运行，按安装位置修改路径。已有新版实拍帧可直接用 `review.py frames-v01 --turns`。在独立测试环境验证导入、点击、开关、聊天、工作站、移除和重导。列明目标系统、实际覆盖和未测项。按请求交付可编辑工程、分层 PSD、最终 ZIP、离线 HTML、缩略图、慢放与检查记录。更新同一角色时保留 ID、提升版本并覆盖本机同名成品。
+**实拍必检。** 最后一条在 Mac 上运行，按安装位置修改路径。打开 `review.md` 顶部的 `anatomy-board.png`，按 2.5 倍原图逐侧核对站立双臂、站立挥手最高点与左右极值、走跑过脚与跨步、坐姿 0153／0295／0222。沿肩→肘→腕→手看短袖下的上臂、肘弯厚度、腕口两侧接缝、五指和拇指方向。数值和逐帧目检全部通过后交付。缺少 `wave/` 或相机投影时重新录制。
+
+已有新版实拍帧可直接用 `review.py frames-v01 --turns`。在独立测试环境验证导入、点击、开关、聊天、工作站、移除和重导。列明目标系统、实际覆盖和未测项。按请求交付可编辑工程、分层 PSD、最终 ZIP、离线 HTML、缩略图、慢放与检查记录。更新同一角色时保留 ID、提升版本并覆盖本机同名成品。

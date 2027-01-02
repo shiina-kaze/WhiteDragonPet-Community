@@ -11,6 +11,18 @@ export async function prepareTouch(rig) {
     maps.set(p.id,{width:img.width,height:img.height,data});
   }));
 }
+// Signed distances from the wrist pivot to the two painted edges.
+// The atlas and the open palm can have different pixel densities.
+export function wristEdges({id,bounds:{x,y,w,h}},[,wx,wy]){
+  const {data,width,height}=maps.get(id);
+  const row=Math.floor((wy-y)*height/h);
+  let left=width,right=-1;
+  for(let i=0;i<width;i++){
+    if(data[4*(row*width+i)+3]>=128){left=Math.min(left,i);right=i}
+  }
+  if(right<left)throw Error(id+' has no ink at the wrist');
+  return [x-wx+w*left/width,x-wx+w*(right+1)/width];
+}
 // Reuse the decoded hit maps. Alpha-weighted column centres follow the
 // actual lash curve even when the PNG has padding or a tilted outer corner.
 export function lidCurve({id,bounds:{x,y,w,h}}){

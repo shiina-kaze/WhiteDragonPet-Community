@@ -1,4 +1,4 @@
-import {prepareTouch,pick,lidCurve} from './touch.mjs';
+import {prepareTouch,pick,lidCurve,wristEdges} from './touch.mjs';
 import {capture} from "./capture.mjs";
 import {Live2DWebGLRenderer} from 'studio/src/engine/webglRenderer.ts';
 import {parseRigManifest} from 'studio/src/characters/parseRig.ts';
@@ -38,7 +38,11 @@ for(const side of ['R','L']){
   const [,x,y]=player.rest['wrist'+side];
   const add=(id,src,w,h)=>{
     const dense=player.bare[side] && id.startsWith('forearm_'),joint=id.endsWith('_joint');
-    manifest.parts.push({...hand,id,name:id,src,bounds:{x:x-w/2,y:y-20,w,h},
+    // In the initial standing draw (before the first depth sort) the
+    // forearm needs to cover the back edge of the open palm as well.
+    const zIndex=side==='R' && (dense || joint)
+      ?manifest.parts.find(p=>p.id==='hand_open').zIndex+(joint?2:1):hand.zIndex;
+    manifest.parts.push({...hand,id,name:id,src,zIndex,bounds:{x:x-w/2,y:y-20,w,h},
       meshCols:joint?2:dense?20:10,meshRows:joint?2:dense?44:22});
     player.bindings[id]={bone:'wrist'+side}
   };
@@ -179,6 +183,11 @@ async function boot(){
   }
   if(!window.reelMode || window.payload.art)await room.load();
   await Promise.all([renderer.loadRig(manifest,cfg),prepareTouch(manifest)]);
+  if(player.deskSleeves && player.bare.R){
+    const edges=id=>wristEdges(manifest.parts.find(p=>p.id===id),player.rest.wristR);
+    const palm=edges('hand_open'),shaft=edges('forearm_R');
+    player.waveWidths=[-palm[1]/shaft[0],-palm[0]/shaft[1]];
+  }
   player.lids={};
   for(const side of ['R','L']){
     const curve=kind=>lidCurve(manifest.parts.find(p=>p.id==='eye_'+side+'_'+kind));
@@ -245,7 +254,7 @@ async function boot(){
         eyes:Object.fromEntries(renderer.parts.filter(p=>p.meta.id.startsWith('eye_')).map(p=>[p.meta.id,p.liveOpacity]))};
       return status;
     };
-    if(!window.reelMode)capture(stage,joints,window.dragon);
+    if(!window.reelMode)capture(stage,joints,window.dragon,opts);
   }else if(window.probeMode){
     window.dragon.probeStep=advance;
     window.dragon.probeHit=(u,v)=>room.hit(innerWidth*u/1000,innerHeight*v/1000);

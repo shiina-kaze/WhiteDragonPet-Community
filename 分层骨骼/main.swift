@@ -122,7 +122,7 @@ final class Surface: NSView {
     let resources = Bundle.main.resourceURL!
     var tray: NSStatusItem!
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if recording,CommandLine.arguments.count>4,["room","rooms","motion","turns","hands","wink"].contains(CommandLine.arguments[3]) {
+        if recording,CommandLine.arguments.count>4,["room","rooms","motion","turns","hands","wink","wave"].contains(CommandLine.arguments[3]) {
             let source=CommandLine.arguments[4]
             if let person=Persona.allCases.first(where:{$0.rawValue==source}) {role=person}
             else {
@@ -294,6 +294,10 @@ final class Surface: NSView {
             video=true
             queue=(0..<420).map {Double($0)/30}
             run("dragon.play('idle')")
+        } else if args[3]=="wave" {
+            video=true
+            queue=(0..<120).map{Double($0)/30}
+            run("dragon.play('idle');dragon.react('wave')")
         } else if args[3]=="wink" {
             video=true
             queue=(0...60).map{Double($0)/100}
