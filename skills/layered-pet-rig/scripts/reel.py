@@ -15,7 +15,7 @@ import tempfile
 sys.dont_write_bytecode = True  # Keep the signed app bundle read-only.
 from bind import build, png_size, read, verify, write
 from pet import ASSETS, approval, digest, unpack, validate_model, custom_flag
-from review import inspect_pose, inspect_stride, inspect_gait, inspect_wink, inspect_support, gait_sheet
+from review import inspect_bare_arms, inspect_pose, inspect_stride, inspect_gait, inspect_wink, inspect_support, gait_sheet
 
 HERE = Path(__file__).resolve().parent
 N = 480
@@ -103,6 +103,8 @@ def inspect(rows,people):
         wink=inspect_wink(frames[350:368])
         seated=all(p.get("art") for p in people)
         if seated:
+            if item.get("forearm"):
+                inspect_bare_arms(frames,[s for s in "RL" if "bareForearm" in item["skin"]["bindings"]["arm_"+s+"_sleeve"]])
             for i in range(388,392):
                 f=frames[i]
                 verify(f["seated"]==1 and f["hands"]==["listen","listen"],key+" · 听歌手势异常")

@@ -124,6 +124,15 @@ sealed record Pack(Card Card, BitmapSource Avatar, byte[] Archive, string Payloa
             var binding = bind[id]!; var joint = bones[binding["bone"]!.ToString()]!;
             var pivot = l["pivot"]!; Point(pivot);
             Require(Num(pivot[0]) == Num(joint[1]) && Num(pivot[1]) == Num(joint[2]));
+            if (binding.AsObject().ContainsKey("bareForearm"))
+            {
+                Require(id is "arm_R_sleeve" or "arm_L_sleeve" && binding["bareForearm"] is JsonArray palette && palette.Count == 3);
+                foreach (var rgb in (JsonArray)binding["bareForearm"]!)
+                {
+                    Require(rgb is JsonArray arr && arr.Count == 3 &&
+                            arr.All(c => c is JsonValue v && v.TryGetValue(out int n) && n is >= 0 and <= 255));
+                }
+            }
             if (binding["blend"] is { } blend)
             {
                 var axis = blend["axis"]!; var joints = blend["joints"]!.AsArray();

@@ -15,15 +15,36 @@ const player=new Player(DRAGON_SKIN,window.persona);
 const art=SEATED_ART;
 const sleeve=window.payload.forearm??art.sleeves[identity==='paper-crane'?'dragon':identity];
 player.deskSleeves=typeof sleeve==='string';
+// Build a feathered swatch from the pack's own palette once. Draw it on
+// the upper arm axis so only the internal portion of the cap is covered.
+function elbowBlend(palette){
+  const canvas=document.createElement('canvas');
+  canvas.width=128;canvas.height=120;
+  const ctx=canvas.getContext('2d');ctx.scale(2,2);
+  const colour=(i,a=1)=>'rgba('+palette[i].join(',')+','+a+')';
+  const skin=ctx.createLinearGradient(0,0,64,0);
+  for(const [p,c] of [[.08,colour(1,0)],[.24,colour(2,.85)],[.35,colour(2)],[.78,colour(2)],[.935,colour(1)],[.965,colour(1,0)]]){
+    skin.addColorStop(p,c)
+  }
+  ctx.fillStyle=skin;ctx.fillRect(0,0,64,60);
+  ctx.globalCompositeOperation='destination-in';
+  const fade=ctx.createLinearGradient(0,0,0,60);
+  for(const [p,a] of [[0,0],[.35,1],[.85,1],[1,0]])fade.addColorStop(p,colour(2,a));
+  ctx.fillStyle=fade;ctx.fillRect(0,0,64,60);
+  return canvas.toDataURL()
+}
 for(const side of ['R','L']){
   const hand=manifest.parts.find(p=>p.id==='hand_'+side);
   const [,x,y]=player.rest['wrist'+side];
   const add=(id,src,w,h)=>{
-    manifest.parts.push({...hand,id,name:id,src,bounds:{x:x-w/2,y:y-20,w,h},meshCols:10,meshRows:22});
+    const dense=player.bare[side] && id.startsWith('forearm_'),joint=id.endsWith('_joint');
+    manifest.parts.push({...hand,id,name:id,src,bounds:{x:x-w/2,y:y-20,w,h},
+      meshCols:joint?2:dense?20:10,meshRows:joint?2:dense?44:22});
     player.bindings[id]={bone:'wrist'+side}
   };
   add('hand_'+side+'_listen',art[side],side==='R'?96:80,side==='R'?104:124);
   if(player.deskSleeves)add('forearm_'+side,sleeve,156,246)
+  if(player.deskSleeves && player.bare[side])add('arm_'+side+'_joint',elbowBlend(player.bindings['arm_'+side+'_sleeve'].bareForearm),64,60)
 }
 const room=new Room(stage,player,manifest);
 const opts={zoom:.828,panX:.015,panY:-.128,showMesh:false};
@@ -84,6 +105,8 @@ function draw(){
       if(seated){
         if(meta.id.startsWith('desk'))return meta.id==='desk'?100:101;
         if(meta.id==='cuff_R'||meta.id==='forearm_R')return 132;
+        if(meta.id==='arm_R_joint')return 133;
+        if(meta.id==='arm_L_joint')return 114;
         if(meta.id==='forearm_L')return 113;
         if(meta.id==='hand_open'||meta.id.startsWith('hand_R'))return 130+meta.zIndex/50;
         if(/^(arm_|hand_|cuff_)/.test(meta.id))return 110+meta.zIndex/50;
@@ -132,7 +155,28 @@ function fail(e){
   window.problem=String(e.stack||e);
   if(host)host.postMessage({error:window.problem});else console.error(e);
 }
+// Tint only the two shared listening poses, once, before both GL texture
+// upload and hit-map generation. Preserve the original antialiased alpha.
+async function tintListeningHand(side,palette){
+  const part=manifest.parts.find(p=>p.id==='hand_'+side+'_listen');
+  const image=new Image();image.src=part.src;await image.decode();
+  const canvas=document.createElement('canvas');
+  canvas.width=image.width;canvas.height=image.height;
+  const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+  const pixels=ctx.getImageData(0,0,image.width,image.height),data=pixels.data;
+  // Green separates ink, shaded folds and lit skin in the peach hand atlas.
+  for(let i=0;i<data.length;i+=4){
+    const g=data[i+1],k=g<155?0:1;
+    const t=k===0?Math.max(0,(g-45)/110):Math.min(1.18,(g-155)/50);
+    for(let c=0;c<3;c++)data[i+c]=palette[k][c]+(palette[k+1][c]-palette[k][c])*t
+  }
+  ctx.putImageData(pixels,0,0);part.src=canvas.toDataURL()
+}
 async function boot(){
+  for(const side of ['R','L']){
+    const palette=player.bindings['arm_'+side+'_sleeve'].bareForearm;
+    if(palette)await tintListeningHand(side,palette)
+  }
   if(!window.reelMode || window.payload.art)await room.load();
   await Promise.all([renderer.loadRig(manifest,cfg),prepareTouch(manifest)]);
   player.lids={};
@@ -196,7 +240,7 @@ async function boot(){
       advance(t-player.time);skeleton=bones;draw();if(!bones)overlay();
       const status=window.dragon.status;
       const visible=renderer.parts.filter(p=>p.liveOpacity>.5).map(p=>p.meta.id);
-      status.facing={ink:inkBounds(),order:visible,mirrored:stage.style.transform==='scaleX(-1)',forearms:visible.filter(id=>id.startsWith('forearm_')),trailing:!!player.tailTip,heads:visible.filter(id=>id.startsWith('head_')),
+      status.facing={ink:inkBounds(),order:visible,bareForearms:player.deskSleeves?Object.keys(player.bare):[],mirrored:stage.style.transform==='scaleX(-1)',forearms:visible.filter(id=>id.startsWith('forearm_')),trailing:!!player.tailTip,heads:visible.filter(id=>id.startsWith('head_')),
         shoes:visible.filter(id=>/^shoe_[LR]($|_stride)/.test(id)),
         eyes:Object.fromEntries(renderer.parts.filter(p=>p.meta.id.startsWith('eye_')).map(p=>[p.meta.id,p.liveOpacity]))};
       return status;

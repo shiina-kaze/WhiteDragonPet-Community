@@ -149,7 +149,11 @@ export class Room {
     ctx.clearRect(0,563,1000,203);
     // In the listening room the right elbow rests behind the flat left hand.
     const support=canvas(1000,255),contactShade=style(support.getContext('2d'));
-    shadow(contactShade,410,51,63);shadow(contactShade,551,67,93);
+    if(this.p.deskSleeves && this.p.bare.R){
+      shadow(contactShade,437,30,48);shadow(contactShade,548,55,71);
+    }else{
+      shadow(contactShade,410,51,63);shadow(contactShade,551,67,93);
+    }
     // A raised hand passes in front of the monitor and turntable.
     const device=work=>{
       const layer=canvas(420,372),c=style(layer.getContext('2d'));

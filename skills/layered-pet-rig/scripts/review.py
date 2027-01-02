@@ -107,11 +107,37 @@ def inspect_stride(frames, trailing=False):
             closest[side]=dict(frame=i,gap=round(gap,2))
     return closest
 
+def inspect_bare_arms(frames,sides):
+    # Use the standing frame as the length reference. Perspective can shorten
+    # an exposed arm, but it cannot add reach to either bone.
+    if not sides: return
+    ref=frames[0]["points"]
+    for i,f in enumerate(frames):
+        if f["seated"]<=.5: continue
+        pose=f["facing"]
+        p=f["points"]
+        for side in sides:
+            verify("forearm_"+side in pose["forearms"],f"{i} 帧 · {side} 前臂缺失")
+            for a,b,minimum in [("elbow","wrist",.70),("shoulder","elbow",.20)]:
+                length=math.dist(p[a+side],p[b+side])
+                original=math.dist(ref[a+side],ref[b+side])
+                verify(minimum*original<=length<=original+.01,
+                       f"{i} 帧 · {side} {a}→{b} 投影长度 {length:.2f}，站姿 {original:.2f}，检查关节拉伸或折叠")
+
+
 def inspect_support(f,i):
     p=f["points"]
     verify(set(f["facing"]["forearms"])=={"forearm_R","forearm_L"},f"{i} 帧 · 坐姿前臂缺失")
-    verify(120<p["elbowR"][1]-p["wristR"][1]<219 and p["elbowR"][1]>p["shoulderR"][1],
-           f"{i} 帧 · 托腮前臂未正确支撑，请复核座高和肘腕距离")
+    rise=p["elbowR"][1]-p["wristR"][1]
+    dist=math.dist(p["elbowR"],p["wristR"])
+    if "R" in f["facing"].get("bareForearms",[]):
+        supported=rise>.8*dist and 787<=p["elbowR"][1]<=827
+        detail=f"elbowR.y={p['elbowR'][1]:.1f}（需 787–827），rise/dist={rise/max(dist,1e-6):.2f}（需 >0.80），请调 elbowR→wristR 骨长或 jaw 骨点"
+    else:
+        supported=120<rise<219
+        detail=f"rise={rise:.1f}（需 120–219），请复核座高和肘腕距离"
+    verify(supported and p["elbowR"][1]>p["shoulderR"][1],
+           f"{i} 帧 · 托腮前臂未正确支撑（{detail}）")
     verify(p["handR"][1]<p["head"][1]+40 and p["handL"][1]>p["elbowL"][1],
            f"{i} 帧 · 检查手背贴腮和另一只手的位置")
 
@@ -131,9 +157,10 @@ def inspect_turns(root,trailing=False):
                rows[-1]["gait"]["travel"]>rows[0]["gait"]["travel"],f"{a} 帧后未向目标方向行进")
     return switches,inspect_stride(frames,trailing)
 
-def inspect(root,trailing=False,sleeve=False):
+def inspect(root,trailing=False,sleeve=False,bare=None):
     trace=read(root/"trace.json")
     verify(len(trace)==360, "需要 motion 模式 360 帧")
+    inspect_bare_arms(trace,trace[0]["facing"].get("bareForearms",[]) if bare is None else bare)
     for i,f in enumerate(trace):
         def require(condition,msg):
             verify(condition,f"{i:04d} 帧 · {msg}")
@@ -251,12 +278,15 @@ def main():
     root=args.frames.resolve()
     who="本地录制"
     trailing=sleeve=False
+    bare=None
     if args.app or args.zip:
         if not (args.app and args.zip): parser.error("录制时需同时指定 --app 和 --zip")
         with tempfile.TemporaryDirectory() as temp:
             card=unpack(args.zip,Path(temp),args.allow_custom_proportions)
-            trailing="trailingTip" in read(Path(temp)/"skeleton.json")
+            skin=read(Path(temp)/"skeleton.json")
+            trailing="trailingTip" in skin
             sleeve=(Path(temp)/"forearm.png").is_file()
+            bare=[s for s in "RL" if sleeve and "bareForearm" in skin["bindings"]["arm_"+s+"_sleeve"]]
         who=card["id"]+" "+card["version"]+" · ZIP SHA-256 "+digest(args.zip)
         root.mkdir(parents=True,exist_ok=False)
         subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root),"motion",str(args.zip.resolve())],check=True)
@@ -267,10 +297,12 @@ def main():
         subprocess.run([str(args.app.resolve()/"Contents/MacOS/Dragon"),"--capture",str(root/"turns"),"turns",str(args.zip.resolve())],check=True)
     elif (root/"source.txt").exists():
         who=(root/"source.txt").read_text(encoding="utf-8")
-    motion=inspect(root,trailing,sleeve)
+    motion=inspect(root,trailing,sleeve,bare)
+    has_bare=bool(bare if bare is not None else motion[0]["facing"].get("bareForearms",[]))
+    seated_title="坐下、听歌与抬手，检查裸臂前臂长度和腕口衔接" if has_bare else "坐下、听歌与抬手，检查手腕被袖口遮住和前臂衔接"
     sections=[
         ("转向与完整步态，逐格检查前后腿遮挡、裤边和鞋底",range(14,100)),
-        ("坐下、听歌与抬手，确认手腕被袖口遮住",[104,119,132,144,153,164,171,180,192,199,207,222,241,254,269,286,297]),
+        (seated_title,[104,119,132,144,153,164,171,180,192,199,207,222,241,254,269,286,295,297]),
         ("起身、触碰与恢复",[298,303,310,315,330,344,359])]
     lines=["# 动作复核", "",who,"","360 帧结构与动作检查通过。按下列关键帧检查接缝。"]
     if args.turns or (root/"turns"/"trace.json").exists():
@@ -299,12 +331,16 @@ def main():
         lines+=["","## "+title,""]
         for n in frames:
             lines.append(f'<a href="{n:04d}.png"><img alt="帧 {n:04d}" width="210" src="{n:04d}.png"></a>')
+    arm_checks=[
+        "- [ ] 短袖露臂时能看清袖口下的上臂，圆肘外轮廓连续，内侧折痕没有贯穿手臂",
+        "- [ ] 手腕两侧轮廓不断开，手背和小臂没有横切线，按键时指尖贴合键帽"] if has_bare else [
+        "- [ ] 前后手分层正确，手腕被袖口自然遮住，指尖和键帽贴合"]
     lines+=["","## 人工复核记录","","逐条写下最差帧编号和处理结果。","",
             "- [ ] 头、眼睛、发梢和衣领在转头时无跳动",
             "- [ ] 腰头与中缝稳定，整张短裤跟随髋部，双鞋同向，支撑腿自然伸展",
             "- [ ] 两侧最近过脚帧可见远鞋或远腿，长尾落在运动方向的后方，随整人镜像转向",
             "- [ ] 听歌时肘部圆润且落在桌面，拳面贴腮，双鞋与脚踏和阴影一致",
-            "- [ ] 前后手分层正确，袖口、指尖和键帽贴合，听歌时放松",
+            *arm_checks,
             "- [ ] 站起、翻转、拖动、点击和缩放已在目标程序复核"]
     (root/"review.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
     print("常规和折返" if args.turns else "常规","数值检查通过",root/"review.md")

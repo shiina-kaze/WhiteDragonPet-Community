@@ -164,10 +164,15 @@ def check_rig_geometry(folder, rig, bones):
         verify(disc(f"arm_{side}_sleeve", ex, ey) >= 0.4, f"arm_{side}_sleeve 未覆盖肘关节 elbow{side}")
         verify(disc(f"wing_{side}", sx, sy) >= 0.2, f"wing_{side} 未在肩腋处补底，抬臂易露空")
 
-    # 3. Tail root continuity
+    # 3. Tail root continuity (and zero-protrusion check for tailless characters bound to hips)
     tr = set(opaque("tail_root")); tl = set(opaque("tail"))
     body = set(opaque("shorts")) | set(opaque("hoodie"))
     verify(len(tr & tl) >= 800 and len(tr & body) >= 800, "tail_root 必须同时与尾身和躯干重叠至少 800 px，防止断根")
+    bindings = read(folder / "skeleton.json")["bindings"]
+    if bindings["tail_root"]["bone"] == "hips" and bindings["tail"]["bone"] == "hips":
+        cover = body | set(opaque("leg_R_upper")) | set(opaque("leg_L_upper"))
+        exposed = len((tr | tl) - cover)
+        verify(exposed == 0, f"无尾角色 tail_root/tail 绑定 hips 时外露 {exposed} px，须严格藏于 shorts/hoodie/leg_*_upper 轮廓内")
 
     # 4. Stride shoe anchor & ground-line alignment (prevents foot jump at move >= 0.39)
     def shoe_metrics(pid, bone_name):
@@ -199,7 +204,7 @@ def check_forearm(path):
     verify(box is not None, "forearm.png 全透明")
     x0, y0, x1, y1 = box
     verify(y0 >= 10, f"forearm.png 顶部透明留白不足 ({y0} px)，袖口上沿易裁切")
-    verify(a.getpixel((156, 40)) >= 128, "forearm.png 腕心 (156, 40) 缺少不透明袖口像素")
+    verify(a.getpixel((156, 40)) >= 128, "forearm.png 腕心 (156, 40) 缺少不透明腕口像素")
     verify(445 <= y1 <= 486, f"forearm.png 圆肘底端 y={y1} 超出建议范围 445–486")
     verify(abs((x0 + x1) / 2 - 156) <= 24, f"forearm.png 水平中心 {(x0+x1)/2:.1f} 偏离 156 超过 24 px")
 
@@ -216,6 +221,9 @@ def validate(folder,allow_custom_proportions=False):
     artwork(folder/"avatar.png",(1122,1402))
     for file in ("room.png","props.png"): artwork(folder/file,(1254,1254))
     if "forearm.png" in files: check_forearm(folder/"forearm.png")
+    skin = read(folder/"skeleton.json")
+    if any("bareForearm" in b for b in skin["bindings"].values()):
+        verify("forearm.png" in files, "启用 bareForearm 时角色包必须包含 forearm.png")
     verify(sum((folder/f).stat().st_size for f in files)<=32*MB, "文件总量超过 32 MiB")
     return card
 

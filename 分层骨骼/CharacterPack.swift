@@ -121,6 +121,14 @@ struct CharacterPack {
                   let group=layer["group"] as? String,["body","face","head","hair","accessory"].contains(group),
                   let alpha=layer["opacity"] as? Double,(0...1).contains(alpha),
                   layer["clipBy"]==nil || seen.contains(layer["clipBy"] as? String ?? "") else{throw invalid}
+            if let raw=binding["bareForearm"] {
+                guard ["arm_R_sleeve","arm_L_sleeve"].contains(id),
+                      let rows=raw as? [[Any]],rows.count==3,
+                      rows.allSatisfy({row in row.count==3 && row.allSatisfy{
+                          guard let n=$0 as? NSNumber else{return false}
+                          return CFGetTypeID(n) != CFBooleanGetTypeID() && !CFNumberIsFloatType(n) && (0...255).contains(n.intValue)
+                      }}) else{throw invalid}
+            }
             if let raw=binding["blend"] {
                 guard let blend=raw as? Object,let axis=blend["axis"] as? [Double],axis.count==2,hypot(axis[0],axis[1])>0,
                       let joints=blend["joints"] as? [[Any]],(1...33).contains(joints.count) else{throw invalid}

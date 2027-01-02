@@ -80,7 +80,10 @@ def build(spec, source, output=None):
     copies = []
     filenames = set()
     verify(spec["layers"],"no layers")
+    LAYER_KEYS = {"id","name","src","at","group","grid","bone","blend","bareForearm","clipBy","opacity"}
     for z,layer in enumerate(spec["layers"]):
+        unknown = sorted(set(layer) - LAYER_KEYS)
+        verify(not unknown, f"未知图层字段 {layer.get('id','?')}: {', '.join(unknown)}")
         name = layer["id"]
         verify(name and name.isidentifier() and name not in bindings,"invalid or duplicate id: " + name)
         filename=unicodedata.normalize("NFD",name).casefold()
@@ -112,6 +115,12 @@ def build(spec, source, output=None):
             for b,lo,hi in value["joints"]:
                 verify(b in bones and math.isfinite(lo) and math.isfinite(hi) and hi>lo,"bad weight span: "+name)
             bindings[name]["blend"]=value
+        if "bareForearm" in layer:
+            palette=layer["bareForearm"]
+            verify(name in ("arm_L_sleeve","arm_R_sleeve") and isinstance(palette,list) and len(palette)==3 and
+                   all(isinstance(rgb,list) and len(rgb)==3 and all(type(n) is int and 0<=n<=255 for n in rgb) for rgb in palette),
+                   "bareForearm 需要轮廓、阴影和肤色三组 RGB 值")
+            bindings[name]["bareForearm"]=palette
         copies.append((file,part["src"]))
         rig["parts"].append(part)
     skin=dict(schema=1,bones=ordered,bindings=bindings)

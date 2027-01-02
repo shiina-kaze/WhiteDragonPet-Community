@@ -52,6 +52,14 @@ export class Player {
     this.footSupport=clamp(this.seatDrop/68);
     this.tailTip=skeleton.trailingTip;
     this.bindings={...skeleton.bindings};
+    // Only short sleeves opt in. Measure each side in the approved rest pose.
+    this.bare={};
+    for(const side of ['R','L']){
+      if(this.bindings['arm_'+side+'_sleeve'].bareForearm){
+        const [,ex,ey]=this.rest['elbow'+side],[,wx,wy]=this.rest['wrist'+side];
+        this.bare[side]=hypot(ex-wx,ey-wy);
+      }
+    }
     this.physics=new Live2DPhysicsEngine();
     this.p=createDefaultParams();
     this.matrices={}; this.points={}; this.depth={}; this.gait={};this.travel=0;
@@ -102,6 +110,9 @@ export class Player {
     const wy=y-dx*sin(angle)-(dy+9)*cos(angle)-4*(1-strike);
     return {angle,wx,wy,middle,bend,column:Math.round(column)}
   }
+  cheek(){
+    return at(this.matrices.head,this.rest.jaw[1]-116,this.rest.jaw[2]+68);
+  }
   // The upper arms point forward in the desk pose. Project length along the
   // sleeve grain, preserving the full padded cross section and cuff overlap.
   seatedArm(side,amount,rock,reach){
@@ -114,6 +125,41 @@ export class Player {
     const roll=sin(this.time*1.81+(r?0:2.1));
     const key=this.keyPose[r?0:1];
     const rest=ease(0,1,this.lean),prop=r&&this.deskSleeves?rest:0;
+    if(this.deskSleeves && this.bare[side]){
+      // In the seated pose the wrists follow the cheek, desk and keycaps.
+      // Solve back from those targets in polar coordinates, using the actual
+      // elbow-to-wrist span. Interpolate angles, never stretch a forearm.
+      const span=this.bare[side],swing=sin(this.time*6.8-.65);
+      const [cx,cy]=this.cheek();
+      const restAngle=r?-1.27:2.86,keyAngle=r ? .62 : PI-.545;
+      const weight=office*(1-prop);
+      const handX=blend(r?blend(409,cx,rest):650+2*roll,key.wx,weight);
+      const handY=blend(r?blend(841,cy,rest):846+roll,key.wy,weight);
+      const resting=r?blend(1,restAngle,rest):restAngle;
+      const down=blend(resting,keyAngle,weight);
+      const angle=blend(down,-1.68+.19*swing,reach);
+      const contactSpan=span*blend(.94,.95,weight);
+      const length=blend(contactSpan,span,reach);
+      // Keep the elbow close to its support as the hand swings clear of the keys.
+      const elbowX=blend(handX-cos(down)*contactSpan,x-110+4*swing,reach);
+      const elbowY=blend(handY-sin(down)*contactSpan,y+65+4*swing,reach);
+      const dx=blend(oldX,elbowX,amount)-x,dy=blend(oldY,elbowY,amount)-y;
+      const scale=Math.min(1,hypot(bx-ax,by-ay)/hypot(dx,dy));
+      const kx=x+dx*scale,ky=y+dy*scale;
+      const initial=atan2(oldV-oldY,oldU-oldX);
+      const axis=initial+atan2(sin(angle-initial),cos(angle-initial))*amount;
+      const projected=blend(span,length,amount);
+      const tx=kx+projected*cos(axis),ty=ky+projected*sin(axis);
+      this.segment(a,ax,ay,bx,by,x,y,kx,ky);
+      this.segment(b,bx,by,fx,fy,kx,ky,tx,ty);
+      const pitch=blend(blend(r?-.55:1.43,r?-2.84:1.43,rest),key.angle,weight);
+      const target=blend(pitch,-3.13+.30*sin(this.time*6.8-1.19),reach);
+      const turn=axis-PI/2+clamp(atan2(sin(target-angle+PI/2),cos(target-angle+PI/2)),-.83,.83)*amount;
+      const size=1-amount*(.035+.015*reach)*(1-office*(1-reach));
+      this.matrices[f]=rotate([size,0,tx-size*fx,ty-size*fy],fx,fy,turn);
+      this.points[f]=[tx,ty];
+      return;
+    }
     const ex=blend(x-sgn*blend(76+3*roll,73,office),r?355:731,rest);
     const ey=blend(778+3*roll, r?815:804,rest);
     const wx=blend((r?402:610)+sgn*4*roll,key.wx,office);
@@ -293,11 +339,19 @@ export class Player {
     this.ground={x,up:up+jump};
     const hipAngle=.016*walk*pace+.009*sin(t*1.25)+.021*fly*sin(beat);
     this.bone('hips',hipAngle+.052*sway,x+17*sway,y);
+    const leanIn=this.deskSleeves && this.bare.R?desk*ease(0,1,this.lean)*(1-wave):0;
     this.bone('chest',-.013*sin(t*1.25)-.04*wave-.06*bounce-.013*rock-.06*seat+.046*desk+walk*(.041+.052*run-.021*pace)+.035*fly*sin(beat-.54),
-      -9*walk,-7*breath+3*pat);
+      -9*walk,-7*breath+3*pat+29*leanIn-(this.bare.R && this.deskSleeves ? 9*desk*(1-leanIn):0));
     this.bone('neck',.029*this.hx+.018*pat,5*this.hx,1+5*this.hy+4*pat);
-    this.bone('head',-.102*ease(0,1,this.lean)*(1-wave)+.054*this.hx+this.tilt*sin(mood*2.05)+.117*wave-.127*pat+.065*cheek+.092*shake+.016*nod+.015*rock+.117*sleep-.05*sway+walk*(-.012-.034*run+.009*sin(phase-.53))
+    this.bone('head',-.054*leanIn-.102*ease(0,1,this.lean)*(1-wave)+.054*this.hx+this.tilt*sin(mood*2.05)+.117*wave-.127*pat+.065*cheek+.092*shake+.016*nod+.015*rock+.117*sleep-.05*sway+walk*(-.012-.034*run+.009*sin(phase-.53))
       +.024*fly*sin(beat-.9),2*this.hx+5*shake,3*this.hy+8.5*nod+work*(6*writing+2.4*sin(t*3.1)-read*13)+11*sleep+2*pat*sin(7*t)+3.4*run*cos(2*phase-.6));
+    if(leanIn){
+      // Bring the cheek to the hand. Knees and feet stay at the original height.
+      const target=801-.94*this.bare.R*sin(1.27);
+      const shift=clamp(.88*leanIn*(target-this.cheek()[1]),-24,24);
+      this.matrices.head[3]+=shift;
+      this.points.head[1]+=shift;
+    }
     const forelock=.25*shake+.15*phys.ParamAhoge+.045*sin(3.35*t)+.062*walk*sin(2*phase-.94)+.095*fly*sin(beat-1);
     this.bone('curl',forelock);
     this.bone('jaw',0,0,1.4*this.smile);
@@ -386,7 +440,8 @@ export class Player {
         this.points['hand'+side]=at(wrist,wristX,wristY+38);
         this.points['tip'+side]=at(wrist,wristX+u,wristY+v);
       }else{
-        const spread=1-desk*(1-ease(.18,.6,reach));
+        const spread=this.deskSleeves && this.bare[side] && this.handPose(side)==='listen'
+          ?0:1-desk*(1-ease(.18,.6,reach));
         this.points['hand'+side]=at(wrist,wristX+(r?-12:-3)*spread,wristY+blend(37,78,spread));
         delete this.points['tip'+side]
       }
@@ -399,7 +454,25 @@ export class Player {
     const [,ax,ay]=this.rest['shoulder'+side],[,wx,wy]=this.rest['wrist'+side];
     const [sx,sy]=this.points['shoulder'+side],[ex,ey]=this.points['elbow'+side];
     const [tx,ty]=this.points['wrist'+side],m=this.matrices['wrist'+side];
-    if(front){
+    const bare=this.bare[side];
+    if(front && bare){
+      // Wrist centre and elbow centre in the half-size, upright forearm art.
+      // Only foreshorten the shaft. The end cap stays round and the hand
+      // rotates independently of the line between wrist and elbow.
+      const axis=atan2(ey-ty,ex-tx),u=cos(axis),v=sin(axis),length=hypot(ex-tx,ey-ty);
+      const pose=this.handPose(side),spread=ease(.40,.83,this.wave);
+      // Half widths at the cut through the key, open, fist and resting sprites.
+      const width=pose==='keys'?26.5:pose==='free'?27*(.72+.28*spread):side==='R'?26:22.5;
+      for(let i=0;i<src.length;i+=2){
+        const x=(src[i]-wx)*(side==='R'?1:-1),y=src[i+1]-wy;
+        const h=y<0?y:y<=185?y*length/185:length+y-185;
+        // The last cross-section follows the hand opening. Preserve its tilt
+        // without bending the shaft or shearing the fingers on the keys.
+        const t=clamp(1-h/length);
+        dst[i]=tx+h*u+x*blend(v,-m[0]*width/23,t);
+        dst[i+1]=ty+h*v+x*blend(-u,-m[1]*width/23,t)
+      }
+    }else if(front){
       // Clamp the ribbed section to the wrist. Only the padded cloth shortens
       // when the elbow moves towards the viewer. Its rounded end covers the joint.
       const axis=atan2(ey-ty,ex-tx),l=hypot(ex-tx,ey-ty);
@@ -411,6 +484,22 @@ export class Player {
         const v=y<=43?y:43+(y-43)*(l+11)/178;
         dst[i]=tx+(v-5)*cos(a)+x*sin(a);
         dst[i+1]=ty+(v-5)*sin(a)-x*cos(a)
+      }
+    }else if(bare){
+      // The painted hem crosses the sleeve about 103 pixels from the shoulder.
+      // Project cloth and exposed upper arm separately, keeping the hem clear
+      // of the elbow. Centre each biceps before hiding the standing wrist.
+      const [,bx,by]=this.rest['elbow'+side];
+      const a=atan2(by-ay,bx-ax),b=atan2(ey-sy,ex-sx);
+      const out=hypot(ex-sx,ey-sy),r=side==='R';
+      const hem=Math.min(57,out*.48);
+      for(let i=0;i<src.length;i+=2){
+        const x=src[i]-ax,y=src[i+1]-ay,t=x*cos(a)+y*sin(a);
+        const offset=r?10*ease(112,157,t):4*ease(80,125,t)-3*ease(157,188,t);
+        const w=(x*sin(a)-y*cos(a)+offset)*(1-(r ? .14 : .19)*ease(125,153,t)-.64*ease(162,192,t));
+        const h=t<=0?t:t<=103?hem*t/103:blend(hem,out,clamp((t-103)/64))+.08*Math.max(0,t-167);
+        dst[i]=sx+h*cos(b)+w*sin(b);
+        dst[i+1]=sy+h*sin(b)-w*cos(b)
       }
     }else{
       // Keep the shoulder behind the elbow. A folded arm must not reverse
@@ -428,20 +517,48 @@ export class Player {
     part.bufferDirty=true
   }
   handPose(side){
-    if(this.booth<=.5||side==='R'&&this.wave>=.18)return 'free';
+    const bare=this.deskSleeves && this.bare[side];
+    if(this.booth<=.5||side==='R'&&this.wave>=(bare ? .40 : .18))return 'free';
+    if(bare){
+      if(side==='R' && this.wave>.12)return 'listen';
+      if(this.desk==='none' && this.office>.2 && !this.lean)return 'keys';
+    }
     if(this.desk==='work'&&this.office>.50&&(side==='L'||this.lean<.32))return 'keys';
     return 'listen'
+  }
+  // Blend the proximal half of the elbow into the upper arm. Its outside
+  // silhouette stays inked. A folded forearm in front of the biceps keeps
+  // its own contour (e.g. when propping the cheek).
+  elbowSkin(part,side){
+    part.needsDeform=false;
+    if(this.booth<=.5){part.liveOpacity=0;return}
+    const {basePositions:src,deformedPositions:dst,meta:{bounds:box}}=part;
+    const [sx,sy]=this.points['shoulder'+side],[ex,ey]=this.points['elbow'+side];
+    const [tx,ty]=this.points['wrist'+side];
+    const length=hypot(sx-ex,sy-ey),u=(sx-ex)/length,v=(sy-ey)/length;
+    const dx=tx-ex,dy=ty-ey,dir=u*dy>=v*dx?1:-1;
+    const angle=Math.abs(atan2(u*dy-v*dx,u*dx+v*dy));
+    part.liveOpacity=ease(.48,1.11,angle);
+    if(!part.liveOpacity)return;
+    part.bufferDirty=true;
+    const distance=Math.min(49,length*.52-2);
+    for(let i=0;i<src.length;i+=2){
+      const x=(src[i]-box.x-32)*dir,y=(src[i+1]-box.y-10)*distance/49;
+      dst[i]=ex+x*v+y*u;dst[i+1]=ey-x*u+y*v;
+    }
   }
   // One rest mesh per layer. Each strip blends adjacent bones in bind space.
   skin(part){
     const {meta:{id},basePositions:src,deformedPositions:dst}=part;
+    if(id.endsWith('_joint'))return this.elbowSkin(part,id[4]);
     const {bone,blend:weights}=this.bindings[id],m=this.matrices[bone];
     const lid=id.endsWith('_white')||id.endsWith('_lash'),lash=id.endsWith('_lash');
     const isRight=id.startsWith('eye_R_');
     const shut=isRight?Math.max(this.shut,this.wink):this.shut;
     const mouth=id==='mouth_happy',palm=id==='hand_open';
     // Turn the wrist edge-on while the fingers unfurl. Only one silhouette at a time.
-    const open=ease(.515,.88,this.wave);
+    const short=this.deskSleeves && this.booth>.5 && this.bare.R;
+    const open=short?ease(.40,.83,this.wave):ease(.515,.88,this.wave);
     const keys=id.endsWith('_keys'),r=id.startsWith('hand_R');
     const pose=this.handPose(r?'R':'L'),seated=this.deskSleeves&&this.booth>.5;
     let opacity=1;
@@ -500,7 +617,7 @@ export class Player {
       }
       if(palm){
         const [,wx,wy]=this.rest.wristR;
-        x=wx+(x-wx)*(.48+.52*open);
+        x=wx+(x-wx)*(short ? .72+.28*open : .48+.52*open);
         y=wy+(y-wy)*(.735+.265*open);
       }
       if(keys){
@@ -516,6 +633,17 @@ export class Player {
           const n=this.matrices[next],a=ease(lo,hi,h);
           px=blend(px,n[0]*x+(n[4]??-n[1])*y+n[2],a);
           py=blend(py,n[1]*x+(n[5]??n[0])*y+n[3],a);
+        }
+      }
+      // Tuck only the hidden back of each hand into the forearm. The knuckles
+      // and fingers retain the original paint and their own keying motion.
+      if(seated && (keys||palm||id.endsWith('_listen')) && this.bare[bone.slice(-1)]){
+        const [,wx,wy]=this.rest[bone],v=y-wy;
+        if(v<0){
+          const side=bone.slice(-1),[ex,ey]=this.points['elbow'+side],[tx,ty]=this.points[bone];
+          const axis=atan2(ty-ey,tx-ex),dx=(x-wx)*(1-.38*ease(0,12,-v));
+          px=tx+dx*m[0]+v*cos(axis);
+          py=ty+dx*m[1]+v*sin(axis);
         }
       }
       if(hem){
